@@ -1,0 +1,35 @@
+{
+  "name": "kids-checkin-manor",
+  "private": true,
+  "version": "0.1.0",
+  "description": "暖阳童话庄园 — 4~6 岁儿童打卡成长游戏（100% 纯本地离线）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node tools/pack-offline.mjs",
+    "models:lod": "node tools/build-lod.mjs",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@types/three": "^0.187.0",
+    "dexie": "^4.0.0",
+    "framer-motion": "^11.11.0",
+    "lucide-react": "^0.462.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-legacy": "^5.4.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "autoprefixer": "^10.4.0",
+    "meshoptimizer": "~1.1.1",
+    "postcss": "^8.4.0",
+    "tailwindcss": "^3.4.17",
+    "terser": "^5.36.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0"
+  }
+}

@@ -1,0 +1,61 @@
+.garden-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 12px;
+}
+.field-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 64px;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff9ca;
+  text-shadow: 0 2px 4px #774222;
+}
+.field-cell > span:first-child {
+  padding: 5px;
+  border-radius: 50%;
+  background: #79421c55;
+}
+.field-board {
+  border: 8px ridge #ecac63;
+  border-radius: 28px;
+  background: #915531;
+  padding: 12px;
+  box-shadow: 0 5px #854421;
+}
+.field-board .field-cell {
+  border-radius: 20px;
+  background: radial-gradient(#cb8650, #a35c31);
+  box-shadow:
+    inset 0 4px 4px #71381d77,
+    0 3px #e0a267;
+  font-size: 32px;
+}
+.field-board .field-cell[aria-pressed='true'] {
+  outline: 4px solid #fff391;
+}
+.field-board small {
+  font-size: 14px;
+}
+.ripe-fruit {
+  animation: fruitBob 1.8s ease-in-out infinite;
+  box-shadow: 0 0 12px 5px #ffdd62;
+}
+@keyframes fruitBob {
+  50% {
+    transform: translateY(-5px);
+    box-shadow: 0 0 6px 3px #ffdf7699;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ripe-fruit {
+    animation: none;
+  }
+}

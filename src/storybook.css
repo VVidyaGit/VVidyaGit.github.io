@@ -1,0 +1,755 @@
+/* Readable, opaque surfaces. The browser composites the HUD at native resolution. */
+:root {
+  --paper: #fff9eb;
+  --ink: #593c30;
+  --outline: #efd9bb;
+  --sunset: #efa147;
+  --cushion: 0 3px 0 #b8733f, 0 6px 9px #63351f30;
+}
+[data-section='tasks'] {
+  --tint: #ffedbf;
+  --accent: #e89c3a;
+}
+[data-section='avatar'] {
+  --tint: #ffe2e6;
+  --accent: #e78391;
+}
+[data-section='pets'] {
+  --tint: #ffe9ce;
+  --accent: #e99b57;
+}
+[data-section='garden'] {
+  --tint: #e0f2c9;
+  --accent: #80b366;
+}
+[data-section='furniture'] {
+  --tint: #d6f2e7;
+  --accent: #68afa0;
+}
+[data-section='rewards'] {
+  --tint: #ffe6d8;
+  --accent: #ee8776;
+}
+button:focus-visible {
+  outline: 4px solid #287d90;
+  outline-offset: -4px;
+}
+.manor-hud,
+.manor-dock {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  display: flex;
+  pointer-events: none;
+  color: var(--ink);
+  font-weight: 800;
+  align-items: flex-start;
+}
+.manor-hud {
+  top: max(14px, env(safe-area-inset-top));
+  padding: 0 max(16px, env(safe-area-inset-left));
+  justify-content: space-between;
+  gap: 12px;
+}
+.manor-hud button,
+.manor-dock button {
+  pointer-events: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  flex-shrink: 0;
+  transition: transform 100ms ease-out;
+}
+.manor-hud button:active,
+.manor-dock button:active {
+  transform: translateY(3px) scale(0.97);
+}
+.scene-switch,
+.manor-tools,
+.manor-view,
+.treasures,
+.treasures > div,
+.dock-tray {
+  display: flex;
+  align-items: center;
+}
+.scene-switch,
+.treasures,
+.dock-tray,
+.manor-view button,
+.manor-tools button {
+  border: 2px solid #fff7da;
+  background: linear-gradient(#fffef6, #ffefcb);
+  box-shadow: var(--cushion);
+  border-radius: 34px;
+}
+.scene-switch {
+  padding: 2px 3px;
+  gap: 12px;
+}
+.scene-switch button {
+  border-radius: 35px;
+  gap: 4px;
+  min-width: 94px;
+  height: 64px;
+  font-size: 17px;
+  color: #79563c;
+}
+.scene-switch button[aria-pressed='true'] {
+  background: linear-gradient(#ffe38c, #ffb954);
+  box-shadow:
+    inset 0 0 0 2px #eca042,
+    inset 0 4px 0 #fff6bd,
+    0 2px #d58939;
+  color: #61381e;
+}
+.treasures {
+  min-height: 56px;
+  padding: 4px 9px;
+  margin-top: 4px;
+}
+.treasures > div {
+  padding: 0 10px;
+  gap: 4px;
+  font-size: 18px;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+.treasures > div + div {
+  border-left: 2px solid #f3dfbc;
+}
+.treasures small {
+  font-size: 11px;
+  display: block;
+  color: #976033;
+  margin-top: 2px;
+  text-align: center;
+}
+.manor-tools,
+.manor-view {
+  gap: 12px;
+}
+.manor-tools button,
+.manor-view button {
+  width: 64px;
+  height: 64px;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 850;
+  padding: 0;
+}
+.manor-tools .parent-key > span:last-child,
+.manor-view button {
+  flex-direction: column;
+  gap: 1px;
+}
+.sound-switch[aria-pressed='false']::after {
+  content: '';
+  width: 39px;
+  height: 4px;
+  border-radius: 4px;
+  background: #d95a51;
+  box-shadow: 0 2px white;
+  position: absolute;
+  transform: rotate(-45deg);
+}
+.manor-view {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  top: 90px;
+  flex-direction: column;
+  gap: 15px;
+}
+.manor-view button[aria-pressed='true'] {
+  background: #ffdf91;
+}
+.manor-dock {
+  bottom: max(18px, env(safe-area-inset-bottom));
+  justify-content: center;
+}
+.dock-tray {
+  background: linear-gradient(#ffedb9, #efbc73);
+  border-color: #fff1c8;
+  border-radius: 34px;
+  box-shadow:
+    0 4px 0 #ab6234,
+    0 8px 12px #59341842;
+  padding: 7px 9px;
+  gap: 12px;
+}
+.dock-item {
+  width: clamp(76px, 8.5vw, 98px);
+  min-height: 80px;
+  flex-direction: column;
+  background: linear-gradient(160deg, #fffef2 15%, var(--tint));
+  box-shadow:
+    inset 0 0 0 2px #fffcef,
+    0 3px 0 #c98748;
+  border-radius: 26px;
+  font-size: 16px;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+}
+.dock-item > svg {
+  margin: -3px 0 2px;
+}
+.dock-item[aria-pressed='true'] {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+.manor-badge {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  min-width: 28px;
+  padding: 0 5px;
+  line-height: 24px;
+  background: #e85250;
+  color: white;
+  font-size: 14px;
+  border: 2px solid #fffcec;
+  border-radius: 30px;
+  box-shadow: 0 2px 0 #bc5342;
+  pointer-events: none;
+}
+[data-drawer] .manor-dock {
+  visibility: hidden;
+}
+[data-drawer='furniture'] .manor-hud button {
+  pointer-events: none;
+}
+
+/* Each chapter borrows the tint of its button on the main stage. */
+.story-shade {
+  background: #432f386b;
+  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+}
+.story-drawer {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  width: min(100%, 1150px);
+  height: min(100%, 890px);
+  max-height: 100%;
+  min-height: 0;
+  margin: auto;
+  border-radius: 36px;
+  border: 4px solid #fffef3;
+  box-shadow:
+    0 5px 0 #c18856,
+    0 14px 32px #41262340;
+  overflow: hidden;
+  color: var(--ink);
+}
+.story-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 12px 20px;
+  background: linear-gradient(105deg, var(--tint), #fff7e4);
+  border-bottom: 2px dashed #9c62222d;
+}
+.section-seal {
+  display: grid;
+  place-items: center;
+  flex: 0 0 64px;
+  height: 64px;
+  border-radius: 24px;
+  background: #fffaf0;
+  border: 3px solid white;
+  box-shadow: 0 3px var(--accent);
+}
+.story-heading h2 {
+  letter-spacing: 0.045em;
+  color: #593925;
+}
+.story-heading > div:first-child > div:last-child {
+  min-width: 0;
+}
+.story-heading p {
+  color: #82624c;
+  font-size: 14px;
+}
+.heading-actions > strong,
+.heading-actions > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #fffdf2;
+  padding: 8px 14px;
+  border: 2px solid #f6da99;
+  border-radius: 26px;
+  color: #875323;
+  font-size: 17px;
+  font-weight: 850;
+}
+.paper-close {
+  min-height: 64px;
+  padding: 0 18px;
+  background: #fffef6;
+  border-radius: 24px;
+  box-shadow: 0 3px #dbb78a;
+  border: 2px solid #eccca5;
+  font-size: 17px;
+  font-weight: bold;
+}
+.paper-close:active,
+.story-card button:active,
+.room-shelf button:active {
+  transform: translateY(2px);
+}
+.paper-close span {
+  font-size: 24px;
+  vertical-align: -1px;
+  margin-right: 3px;
+}
+.story-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px 16px;
+}
+.paper-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.paper-tabs button {
+  border-radius: 22px;
+  background: white;
+  border-color: #efdcc3;
+  color: #735038;
+  padding: 0 12px;
+  box-shadow: 0 2px #eedec4;
+}
+.categories button {
+  flex: 1;
+  white-space: nowrap;
+}
+.paper-tabs button[aria-pressed='true'],
+.story-body .toy-card[aria-pressed='true'],
+.room-shelf .toy-card[aria-pressed='true'] {
+  background-color: var(--tint);
+  border-color: var(--accent);
+  color: #553624;
+  box-shadow: 0 3px var(--accent);
+}
+.task-stars {
+  display: flex;
+  gap: 1px;
+  margin-right: 8px;
+}
+.task-stars [data-done='false'] {
+  opacity: 0.4;
+}
+.task-stars [data-done='false'] path {
+  fill: #fffef1;
+  stroke: #99632a;
+}
+.story-card {
+  border-radius: 24px;
+  background: #fffefb;
+  padding: 14px;
+  border: 2px solid var(--outline);
+  box-shadow: 0 3px #eedec5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.story-card > div:first-child {
+  align-items: center;
+}
+.story-card > div:first-child > div[aria-hidden] {
+  background: var(--spot, var(--tint));
+  border-radius: 22px;
+}
+[data-category='math'] {
+  --spot: #daeffb;
+}
+[data-category='english'] {
+  --spot: #ebe3f9;
+}
+[data-category='sports'] {
+  --spot: #dcf2db;
+}
+[data-category='logic'] {
+  --spot: #ffe1e2;
+}
+[data-category='habit'] {
+  --spot: #ffead8;
+}
+.story-card > div:first-child button {
+  background: #e9f7fb;
+  border: 2px solid #c4e4ed;
+}
+.story-card > button {
+  border-radius: 20px;
+}
+.story-card > button.bg-emerald-500 {
+  background: linear-gradient(#69c69e, #4bab85);
+  color: #183d31;
+  border: 2px solid #419f7a;
+  box-shadow:
+    inset 0 3px #a7e6c9,
+    0 4px #34765f;
+}
+.check-tick {
+  border-radius: 50%;
+  background: #f0fff1;
+  color: #278462;
+  width: 28px;
+  line-height: 28px;
+}
+.finish-stamp {
+  transform: rotate(-6deg);
+  border: 2px solid;
+  border-radius: 16px;
+  padding: 3px 8px;
+}
+.story-card > button[data-hold-progress] {
+  background: #fff1dc;
+  color: #81412e;
+  border: 2px solid #f3bb92;
+  box-shadow: 0 3px #d99a73;
+}
+.story-body .toy-room {
+  height: 100%;
+  min-height: 0;
+  gap: 16px;
+}
+.story-body .toy-mirror {
+  background: radial-gradient(ellipse at 50% 38%, #fffefa 8%, var(--tint) 87%);
+  border: 2px solid var(--accent);
+  box-shadow: inset 0 0 0 5px #fffdf7;
+  border-radius: 28px;
+  padding: 16px;
+}
+.toy-shelf > .toy-row:first-child {
+  margin-bottom: 8px;
+}
+.story-body .toy-card,
+.room-shelf .toy-card {
+  padding: 5px;
+  border-radius: 20px;
+  border: 2px solid var(--outline);
+  box-shadow: 0 3px #eddabf;
+  background: #fffefa;
+  font-weight: 800;
+}
+.story-body .toy-grid .toy-card {
+  position: relative;
+  overflow: hidden;
+}
+.story-body .toy-grid .toy-card[aria-pressed='true']::before {
+  content: '✓';
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  background: var(--accent);
+  color: white;
+  border-radius: 50%;
+}
+.story-body .toy-shelf [role='status'] {
+  background: var(--tint);
+  border-radius: 16px;
+}
+.story-body .toy-shelf > h3 {
+  color: #644531;
+}
+.seed-card {
+  margin-bottom: 12px;
+  background: #f4f7e6;
+  border: 2px solid #dbe7bf;
+  padding: 10px;
+  border-radius: 24px;
+}
+.story-body .field-board {
+  background: #b7734d;
+  border: 6px solid #e7a860;
+  box-shadow:
+    inset 0 3px #9c5931,
+    0 4px #99613b;
+}
+.story-body .field-board .field-cell {
+  background: radial-gradient(#c48555, #9c5836);
+  box-shadow:
+    inset 0 3px 3px #74361b52,
+    0 3px #e5a678;
+}
+.story-body .field-board .field-cell[aria-pressed='true'] {
+  outline: 4px solid #fff298;
+}
+.room-shelf {
+  background: #fffbf0;
+  border-top-color: #e1fbeb;
+  box-shadow: 0 -4px 14px #4f351f30;
+}
+.room-shelf > div:first-child {
+  padding-bottom: 6px;
+}
+.room-shelf > div:nth-child(2) {
+  font-size: 15px;
+  padding: 6px 4px 9px;
+  color: #795037;
+}
+.room-shelf > div:last-child > button:only-child {
+  background: #edf7ef;
+  color: #426c5d;
+  border: 2px dashed #84bca4;
+}
+.parent-desk {
+  background: #f7f4ed;
+}
+.parent-desk > header {
+  border-bottom: 1px solid #e8d7c2;
+  padding: 16px 24px;
+}
+.parent-desk > nav {
+  border: none;
+  padding: 12px 20px;
+  gap: 12px;
+}
+.parent-desk > nav button {
+  border-color: transparent;
+  background: transparent;
+}
+.parent-desk > nav button[aria-pressed='true'] {
+  background: #ffe4ac;
+  color: #63401d;
+  box-shadow: 0 2px #d79445;
+}
+.parent-desk > header button {
+  background: #387f70;
+  box-shadow: 0 3px #285d53;
+}
+.parent-desk > main {
+  padding: 18px 24px;
+}
+
+.welcome {
+  position: absolute;
+  z-index: 35;
+  inset: 0;
+  background: linear-gradient(#99d9ef 0%, #fff2cb 65%);
+  overflow: hidden;
+  text-align: center;
+  color: var(--ink);
+}
+.welcome-hills {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 44%;
+}
+.welcome-story,
+.welcome-house {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.welcome-story {
+  top: 14%;
+  width: 95%;
+}
+.welcome-story > svg {
+  margin: 0 auto;
+}
+.welcome h1 {
+  font-size: clamp(32px, 6vw, 62px);
+  letter-spacing: 0.09em;
+  font-weight: 900;
+  color: #814827;
+  text-shadow: 0 3px #fff8da;
+}
+.welcome p {
+  margin: 12px auto;
+  font-size: 18px;
+  font-weight: 750;
+}
+.welcome-house {
+  bottom: 21%;
+}
+.welcome-progress {
+  width: 290px;
+  height: 19px;
+  margin: 24px auto 0;
+  padding: 4px;
+  background: #fffdf4;
+  border-radius: 16px;
+  box-shadow: 0 3px #ce9361;
+}
+.welcome-progress span {
+  display: block;
+  height: 100%;
+  background: #f8b349;
+  border-radius: 12px;
+  transform-origin: left;
+  transition: transform 170ms ease-out;
+}
+
+@media (max-width: 870px) {
+  .manor-hud {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .manor-hud .treasures {
+    min-width: 0;
+    overflow-x: auto;
+    pointer-events: auto;
+  }
+  .manor-hud .treasures > div {
+    flex-shrink: 0;
+  }
+  .treasures {
+    padding: 6px 3px;
+  }
+  .treasures > div {
+    padding: 0 5px;
+    font-size: 16px;
+    gap: 1px;
+  }
+  .treasures svg {
+    width: 25px;
+  }
+  .scene-switch button {
+    min-width: 72px;
+    flex-direction: column;
+    font-size: 14px;
+    gap: 0;
+  }
+  .task-stars {
+    display: none;
+  }
+  .story-shade {
+    padding: 8px;
+  }
+  .story-heading {
+    padding: 8px 12px;
+  }
+  .story-body {
+    padding: 12px;
+  }
+  .story-body .toy-room {
+    grid-template-columns: 41% 1fr;
+  }
+}
+@media (max-width: 740px) {
+  .manor-hud {
+    flex-wrap: wrap;
+  }
+  .treasures {
+    order: 3;
+  }
+  .manor-view {
+    top: 143px;
+    right: 8px;
+  }
+  .manor-dock {
+    overflow-x: auto;
+    justify-content: flex-start;
+    pointer-events: auto;
+    padding: 10px;
+    bottom: 0;
+  }
+  .dock-tray {
+    margin: auto;
+    padding: 5px;
+  }
+  .dock-item {
+    width: 68px;
+  }
+  .story-heading p,
+  .heading-actions > strong,
+  .heading-actions > span {
+    display: none;
+  }
+  .story-heading h2 {
+    font-size: 19px;
+  }
+  .story-body .toy-room {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .story-body .toy-mirror {
+    min-height: 380px;
+  }
+  .welcome-story {
+    top: 5%;
+  }
+}
+@media (max-height: 660px) {
+  .welcome-house > svg {
+    width: 77px;
+    height: 77px;
+  }
+  .welcome-story {
+    top: 5%;
+  }
+  .welcome-story > svg {
+    height: 40px;
+  }
+  .welcome h1 {
+    font-size: 38px;
+  }
+  .welcome-progress {
+    margin-top: 10px;
+  }
+  .dock-item {
+    min-height: 72px;
+  }
+  .dock-item > svg {
+    height: 43px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .paper-confetti {
+    position: absolute;
+    top: -8%;
+    border-radius: 4px;
+    pointer-events: none;
+    animation: falling-paper 2s ease-in both;
+  }
+  @keyframes falling-paper {
+    from {
+      transform: translate(0, 0);
+    }
+    to {
+      transform: translate(var(--drift), 120vh) rotate(var(--turn));
+    }
+  }
+  [aria-label='庆祝时刻'] > div {
+    animation: stamp 260ms ease-out;
+  }
+  @keyframes stamp {
+    from {
+      transform: scale(0.85);
+      opacity: 0.4;
+    }
+    75% {
+      transform: scale(1.035);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-confetti {
+    display: none;
+  }
+  .manor-hud button,
+  .dock-item,
+  .welcome-progress span {
+    transition: none;
+  }
+}

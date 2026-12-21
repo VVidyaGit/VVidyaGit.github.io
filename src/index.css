@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   暖阳童话庄园 · 全局基础样式
+   老 iPad (iPad Air 2 / Safari 15.6) 兼容红线：
+   - 禁用 Safari 16+ 新视口单位、CSS 父选择器伪类与大面积毛玻璃背景模糊、禁用外部字体外链
+   - 全系统圆润字体栈，禁止长按选中文本与 iOS 点击灰框
+   ========================================================================== */
+
+@layer base {
+  :root {
+    --font-round: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Heiti SC', sans-serif;
+    --cream: #fffdf7;
+    --sunny: #ffd98a;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    background-color: #f7e3c0;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-round);
+    color: #5b4636;
+    background-color: #f7e3c0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+    box-sizing: border-box;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    font-family: var(--font-round);
+  }
+
+  img {
+    -webkit-user-drag: none;
+    user-drag: none;
+    -webkit-touch-callout: none;
+  }
+
+  button {
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+}
+
+@layer utilities {
+  /* 圆润渐变文字（仅装饰标题） */
+  .text-sunny-gradient {
+    background-image: linear-gradient(180deg, #ffb347 0%, #f27e93 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* 禁止长按选中与拖拽（长按确认按钮等） */
+  .no-select {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+}
