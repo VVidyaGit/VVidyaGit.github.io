@@ -26,7 +26,7 @@ export function useToyActions() {
     say(text);
   }
   async function perform(
-    task: Promise<ActionResult | void>,
+    task: Promise<ActionResult<unknown> | void>,
     reaction: Reaction = 'idle',
     success?: string,
   ) {

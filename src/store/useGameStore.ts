@@ -18,6 +18,7 @@ import {
   type CoinSource,
   type CropId,
   type DailyTaskLog,
+  type EaselArtwork,
   type EquippedAvatar,
   type FullBackupPayload,
   type GameInventory,
@@ -59,7 +60,9 @@ import { setSoundEnabled } from '../utils/sound';
 import {
   evaluateRoomSets,
   findFirstFreeSlot,
+  findNearestRotationSlot,
   hasGridCollision,
+  normalizeRotation,
 } from '../utils/roomCollision';
 import {
   applyGentlePetDecay,
@@ -191,9 +194,10 @@ function createInitialRoomLayout(): PlacedFurniture[] {
       instanceId: 'starter_rug_1',
       itemId: STARTER_FURNITURE_IDS.rug,
       layer: 'rug',
-      x: 2,
-      y: 2,
+      x: 3,
+      y: 3,
       flipped: false,
+      rotation: 0,
     },
     {
       instanceId: 'starter_plant_1',
@@ -202,6 +206,7 @@ function createInitialRoomLayout(): PlacedFurniture[] {
       x: 1,
       y: 0,
       flipped: false,
+      rotation: 0,
     },
   ];
 }
@@ -285,10 +290,23 @@ export interface GameStoreState {
   placeFurnitureFromInventory: (itemId: string, preferredPos?: { x: number; y: number }) => Promise<ActionResult<PlacedFurniture>>;
   movePlacedFurniture: (instanceId: string, x: number, y: number) => Promise<ActionResult>;
   flipPlacedFurniture: (instanceId: string) => Promise<ActionResult>;
+  rotatePlacedFurniture: (instanceId: string) => Promise<ActionResult>;
   removePlacedFurniture: (instanceId: string) => Promise<ActionResult>;
   clearRoomToInventory: () => Promise<void>;
   cookDish: (recipeId: string) => Promise<ActionResult<KitchenRecipeDef>>;
-  serveDish: (recipeId: string, mode: 'table' | 'pet') => Promise<ActionResult<{ recipe: KitchenRecipeDef; petName?: string }>>;
+  serveDish: (
+    recipeId: string,
+    mode: 'table' | 'pet',
+    targetSpeciesId?: PetSpeciesId,
+  ) => Promise<ActionResult<{ recipe: KitchenRecipeDef; petName?: string }>>;
+
+  // --- Module 5B: Study Corner Educational Toys (Batch 11) ---
+  saveEaselArtwork: (dataUrl: string, title?: string) => Promise<ActionResult<EaselArtwork>>;
+  selectEaselArtwork: (artworkId: string | null) => Promise<ActionResult>;
+  deleteEaselArtwork: (artworkId: string) => Promise<ActionResult>;
+  markBookCompleted: (bookId: string, title: string) => Promise<ActionResult<{ starAwarded: boolean }>>;
+  markCharMastered: (charId: string) => Promise<ActionResult>;
+  claimStudyStarReward: (activityName: string) => Promise<ActionResult<{ starAwarded: boolean }>>;
 
   // --- Module 6: Garden ---
   unlockGardenPlot: (plotIndex: number) => Promise<ActionResult>;
@@ -1576,6 +1594,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         x: targetPos.x,
         y: targetPos.y,
         flipped: false,
+        rotation: 0,
       };
       const nextLayout = [...state.roomLayout, placed];
       set({ roomLayout: nextLayout });
@@ -1591,7 +1610,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const item = FURNITURE_MAP.get(existing.itemId);
       if (!item) return { ok: false, message: '未找到家具定义' };
 
-      if (hasGridCollision({ instanceId, item, x, y }, state.roomLayout, FURNITURE_MAP)) {
+      if (
+        hasGridCollision(
+          { instanceId, item, x, y, rotation: existing.rotation },
+          state.roomLayout,
+          FURNITURE_MAP,
+        )
+      ) {
         return { ok: false, message: '这里已经有别的家具挡住啦！' };
       }
 
@@ -1603,16 +1628,34 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     flipPlacedFurniture: async (instanceId) => {
+      return get().rotatePlacedFurniture(instanceId);
+    },
+
+    rotatePlacedFurniture: async (instanceId) => {
       const state = get();
       const existing = state.roomLayout.find((p) => p.instanceId === instanceId);
       if (!existing) return { ok: false, message: '未找到家具实例' };
       const item = FURNITURE_MAP.get(existing.itemId);
-      if (!item?.canFlip) return { ok: false, message: '这件家具不需要翻转哦' };
-      const updated: PlacedFurniture = { ...existing, flipped: !existing.flipped };
+      if (!item || item.layer === 'wall_back' || !item.canFlip) {
+        return { ok: false, message: '挂在墙上的装饰不需要旋转哦！' };
+      }
+      const nextRot = normalizeRotation((existing.rotation ?? 0) + 1);
+      const slot = findNearestRotationSlot(existing, item, nextRot, state.roomLayout, FURNITURE_MAP);
+      if (!slot) {
+        return { ok: false, message: '周围有点挤转不开啦，先拖到空一点的地方再转吧！' };
+      }
+      const updated: PlacedFurniture = {
+        ...existing,
+        x: slot.x,
+        y: slot.y,
+        flipped: false,
+        rotation: nextRot,
+      };
       const nextLayout = state.roomLayout.map((p) => (p.instanceId === instanceId ? updated : p));
       set({ roomLayout: nextLayout });
       await db.roomLayout.put(updated);
-      return { ok: true, message: '转了个方向！' };
+      const labels = ['朝向前方', '顺时针转 90°', '朝向后方', '顺时针转 270°'];
+      return { ok: true, message: `转好方向啦（${labels[nextRot]}）！` };
     },
 
     removePlacedFurniture: async (instanceId) => {
@@ -1664,7 +1707,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       };
     },
 
-    serveDish: async (recipeId, mode) => {
+    serveDish: async (recipeId, mode, targetSpeciesId) => {
       const state = get();
       const recipe = KITCHEN_RECIPE_MAP.get(recipeId);
       if (!recipe) return { ok: false, message: '没有找到这道美食哦' };
@@ -1681,7 +1724,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         cookedDishes: nextDishes,
       };
 
-      const activePet = state.pets.find((p) => p.isActiveCompanion) ?? state.pets[0];
+      const activePet =
+        (targetSpeciesId ? state.pets.find((p) => p.speciesId === targetSpeciesId) : undefined) ??
+        state.pets.find((p) => p.isActiveCompanion) ??
+        state.pets[0];
       if (!activePet) {
         set({ inventory: nextInv });
         await db.inventory.put(nextInv);
@@ -1724,6 +1770,130 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         ok: true,
         message: msg,
         data: { recipe, petName: activePet.nickname },
+      };
+    },
+
+    // --- Module 5B: Study Corner Educational Toys (Batch 11) ---
+    saveEaselArtwork: async (dataUrl, title) => {
+      const state = get();
+      const prevGallery = state.inventory.easelGallery ?? [];
+      const artwork: EaselArtwork = {
+        id: uid('art'),
+        title: title?.trim() || `我的小画作 #${prevGallery.length + 1}`,
+        dataUrl,
+        createdAt: Date.now(),
+      };
+      const nextGallery = [artwork, ...prevGallery].slice(0, 8);
+      const nextInv: GameInventory = {
+        ...state.inventory,
+        easelArtworkDataUrl: dataUrl,
+        easelGallery: nextGallery,
+      };
+      set({ inventory: nextInv });
+      await db.inventory.put(nextInv);
+      return {
+        ok: true,
+        message: '哇！你的大作已经稳稳挂到小屋的 3D 画架上啦！',
+        data: artwork,
+      };
+    },
+
+    selectEaselArtwork: async (artworkId) => {
+      const state = get();
+      if (!artworkId) {
+        const nextInv: GameInventory = {
+          ...state.inventory,
+          easelArtworkDataUrl: null,
+        };
+        set({ inventory: nextInv });
+        await db.inventory.put(nextInv);
+        return { ok: true, message: '3D 画架换上干净的新画纸啦！' };
+      }
+      const found = (state.inventory.easelGallery ?? []).find((a) => a.id === artworkId);
+      if (!found) return { ok: false, message: '没有找到这幅画作哦' };
+      const nextInv: GameInventory = {
+        ...state.inventory,
+        easelArtworkDataUrl: found.dataUrl,
+      };
+      set({ inventory: nextInv });
+      await db.inventory.put(nextInv);
+      return { ok: true, message: `已经把「${found.title}」挂上小屋画架啦！` };
+    },
+
+    deleteEaselArtwork: async (artworkId) => {
+      const state = get();
+      const prevGallery = state.inventory.easelGallery ?? [];
+      const target = prevGallery.find((a) => a.id === artworkId);
+      const nextGallery = prevGallery.filter((a) => a.id !== artworkId);
+      const nextActive =
+        target && state.inventory.easelArtworkDataUrl === target.dataUrl
+          ? (nextGallery[0]?.dataUrl ?? null)
+          : state.inventory.easelArtworkDataUrl ?? null;
+      const nextInv: GameInventory = {
+        ...state.inventory,
+        easelArtworkDataUrl: nextActive,
+        easelGallery: nextGallery,
+      };
+      set({ inventory: nextInv });
+      await db.inventory.put(nextInv);
+      return { ok: true, message: '已从画廊收起这幅画作！' };
+    },
+
+    markBookCompleted: async (bookId, title) => {
+      const state = get();
+      const prev = state.inventory.completedBookIds ?? [];
+      const nextIds = prev.includes(bookId) ? prev : [...prev, bookId];
+      if (nextIds !== prev) {
+        const nextInv: GameInventory = {
+          ...state.inventory,
+          completedBookIds: nextIds,
+        };
+        set({ inventory: nextInv });
+        await db.inventory.put(nextInv);
+      }
+      return get().claimStudyStarReward(`读完《${title}》`);
+    },
+
+    markCharMastered: async (charId) => {
+      const state = get();
+      const prev = state.inventory.masteredCharIds ?? [];
+      if (prev.includes(charId)) return { ok: true, message: '这个字宝宝已经认识啦！' };
+      const nextInv: GameInventory = {
+        ...state.inventory,
+        masteredCharIds: [...prev, charId],
+      };
+      set({ inventory: nextInv });
+      await db.inventory.put(nextInv);
+      return { ok: true, message: '又点亮一个新字宝宝啦！' };
+    },
+
+    claimStudyStarReward: async (activityName) => {
+      const state = get();
+      const DAILY_STUDY_STAR_LIMIT = 3;
+      const sameDay = state.inventory.studyStarDate === state.today;
+      const used = sameDay ? (state.inventory.studyStarsToday ?? 0) : 0;
+      if (used >= DAILY_STUDY_STAR_LIMIT) {
+        return {
+          ok: true,
+          message: `太厉害啦，完成「${activityName}」！今天已经集齐 ${DAILY_STUDY_STAR_LIMIT} 颗启蒙小星星，你是最棒的小小学霸！`,
+          data: { starAwarded: false },
+        };
+      }
+      const nextInv: GameInventory = {
+        ...state.inventory,
+        studyStarDate: state.today,
+        studyStarsToday: used + 1,
+      };
+      const nextProfile: ChildProfile = {
+        ...state.profile,
+        honorStars: state.profile.honorStars + 1,
+      };
+      set({ inventory: nextInv, profile: nextProfile });
+      await Promise.all([db.inventory.put(nextInv), db.profile.put(nextProfile)]);
+      return {
+        ok: true,
+        message: `哇！完成「${activityName}」，奖励你 1 颗亮晶晶的启蒙荣誉星星！（今日 ${used + 1}/${DAILY_STUDY_STAR_LIMIT}）`,
+        data: { starAwarded: true },
       };
     },
 

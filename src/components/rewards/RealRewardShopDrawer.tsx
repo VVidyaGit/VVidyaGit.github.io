@@ -80,7 +80,7 @@ export function RealRewardShopDrawer() {
 
   const handleSpeakReward = (reward: RealRewardItem) => {
     playClick();
-    speak(reward.voiceText, speechOptions);
+    speak(reward.voiceText, { ...speechOptions, fallback: 'reward' });
   };
 
   const handleSpeakVoucher = (voucher: RewardVoucher) => {

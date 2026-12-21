@@ -32,7 +32,8 @@ export function isSoundEnabled(): boolean {
   return soundEnabled;
 }
 
-function getAudioContext(): AudioContext | null {
+// Speech shares this hardware context but has its own mute preference.
+export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (audioCtx) return audioCtx;
   const w = window as unknown as {
@@ -57,7 +58,7 @@ export function unlockAudioOnIOS(): void {
   const ctx = getAudioContext();
   if (!ctx) return;
   try {
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {
       ctx.resume().catch(() => {});
     }
     const silentBuffer = ctx.createBuffer(1, 1, 22050);
@@ -291,5 +292,17 @@ export function playPianoKey(freq: number) {
     playTone(ctx, { freq: 2 * freq, startAt: 0, duration: 0.16, volume: 0.033 });
   } catch {
     // 与其他玩具音效一样，在无音频设备时静默跳过。
+  }
+}
+
+/** 布谷鸟挂钟报时：清脆可爱的「布—谷！」双音 */
+export function playCuckoo(): void {
+  const ctx = withContext();
+  if (!ctx) return;
+  try {
+    playTone(ctx, { freq: 880, startAt: 0, duration: 0.14, type: 'sine', volume: 0.14 });
+    playTone(ctx, { freq: 698.46, startAt: 0.17, duration: 0.24, type: 'sine', volume: 0.14 });
+  } catch {
+    // 静默兜底
   }
 }

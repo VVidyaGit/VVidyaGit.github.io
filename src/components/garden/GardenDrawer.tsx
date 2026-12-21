@@ -1,6 +1,7 @@
 import { StoryIcon } from '../common/StoryIcon';
 import { useState, useRef } from 'react';
 import { CROP_CATALOG } from '../../data/catalogCrops';
+import { KITCHEN_RECIPES } from '../../data/catalogRecipes';
 import { PET_SPECIES } from '../../data/catalogPets';
 import { useGameStore, type ActionResult } from '../../store/useGameStore';
 import { playClick, playCoin, playCelebrate, playWater, playPetHappy } from '../../utils/sound';
@@ -253,6 +254,37 @@ export function GardenDrawer({ initialPlot }: { initialPlot: number }) {
               </div>
             );
           })}
+          {bag && (() => {
+            const dishes = KITCHEN_RECIPES.filter((r) => (inv.cookedDishes?.[r.id] ?? 0) > 0);
+            if (!dishes.length) return null;
+            return (
+              <div className="seed-card !border-rose-200 !bg-rose-50/70">
+                <p className="mb-2 text-lg font-black text-rose-800">🍳 小厨房做好的美食</p>
+                <div className="space-y-2">
+                  {dishes.map((dish) => (
+                    <div
+                      key={dish.id}
+                      className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2"
+                    >
+                      <span className="text-base font-extrabold">
+                        {dish.icon} {dish.name} × {inv.cookedDishes?.[dish.id] ?? 0}
+                      </span>
+                      <button
+                        className="toy-card !min-h-[52px] !flex-row px-3 text-sm"
+                        onClick={() =>
+                          pet
+                            ? act(() => store.serveDish(dish.id, 'pet', pet.speciesId), playPetHappy)
+                            : tell('先去选择随行伙伴吧！')
+                        }
+                      >
+                        🐾 喂{pet?.nickname ?? '小宠物'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </DrawerShell>

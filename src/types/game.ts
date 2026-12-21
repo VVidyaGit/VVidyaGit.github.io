@@ -266,8 +266,10 @@ export interface OwnedPet {
 // 5. 家居装扮系统（三面墙微缩盒屋网格编辑）
 // ============================================================================
 
-export const ROOM_GRID_COLS = 8 as const;
-export const ROOM_GRID_ROWS = 5 as const;
+export const ROOM_GRID_COLS = 10 as const;
+export const ROOM_GRID_ROWS = 6 as const;
+
+export type FurnitureRotation = 0 | 1 | 2 | 3;
 
 export type FurnitureLayer = 'rug' | 'floor' | 'wall_back';
 
@@ -322,6 +324,8 @@ export interface PlacedFurniture {
   /** 网格左上角行坐标 0 .. ROOM_GRID_ROWS - gridH */
   y: number;
   flipped: boolean;
+  /** 顺时针旋转步数：0=0°(朝前), 1=90°(朝左), 2=180°(朝后), 3=270°(朝右) */
+  rotation?: FurnitureRotation;
 }
 
 export interface FurnitureSetMilestone {
@@ -430,6 +434,13 @@ export interface RewardVoucher {
 // 库存与全量纯本地备份包
 // ============================================================================
 
+export interface EaselArtwork {
+  id: string;
+  title: string;
+  dataUrl: string;
+  createdAt: number;
+}
+
 export interface GameInventory {
   id: 'primary';
   avatarItemIds: string[];
@@ -446,6 +457,17 @@ export interface GameInventory {
   cookedDishes?: Record<string, number>;
   /** 标记旧三风格家具是否已完成全额退币迁移至统一甜心女童屋 */
   furnitureMigratedV2?: boolean;
+  /** Batch 11：当前挂在 3D 小画架上的画作 DataURL */
+  easelArtworkDataUrl?: string | null;
+  /** Batch 11：小小画家画廊历史作品（最多 8 幅） */
+  easelGallery?: EaselArtwork[];
+  /** Batch 11：已完整阅读打卡的绘本 ID 列表 */
+  completedBookIds?: string[];
+  /** Batch 11：已在听音找字中点亮的字宝宝 ID 列表 */
+  masteredCharIds?: string[];
+  /** Batch 11：当日教具学习星星发放日期与计数（每日温柔上限 3 颗） */
+  studyStarDate?: LocalDateString;
+  studyStarsToday?: number;
 }
 
 export interface FullBackupPayload {

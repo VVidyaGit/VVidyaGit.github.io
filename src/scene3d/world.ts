@@ -16,7 +16,7 @@ import {
 } from './interiorWalk';
 import { RoomRoutes } from './roomRoutes';
 import { DollhousePlay, PlayPose, playEffects } from './dollhousePlay';
-import { hasGridCollision, isLoftCell } from '../utils/roomCollision';
+import { getRotatedFootprint, hasGridCollision, isLoftCell } from '../utils/roomCollision';
 import { buildGirl3D, buildPet3D, type AnimatedActor3D } from './buildCharacters3D';
 import { createMaple, fileLibrary, preset, type Look, type MapleActor, type Pet } from './maple';
 import { buildInteriorRoom3D, CATALOG_MAP, ROOM_D, displayLayout } from './buildInteriorRoom';
@@ -25,7 +25,7 @@ import { followPitch, liftCamera, overviewRadius } from './exteriorCamera';
 import type { ExteriorLandmarks } from './exteriorLandmarks';
 import { growth } from './garden3D';
 import { contactShadow, disposeTree } from './objects';
-import { prefersLightGraphics, loadDetail } from './detail';
+import { isPerfHudEnabled, resolveGraphicsQuality, loadDetail } from './detail';
 import { stageLight } from './lighting';
 import { bindControls } from './controls';
 import { createManorTextures } from './textures';
@@ -140,21 +140,26 @@ function wrapMapleActor(m: MapleActor, isPet = false): StageActor {
 }
 
 export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
-  const light = prefersLightGraphics();
-  const showStats = new URLSearchParams(location.search).get('perf') === '1';
+  const quality = resolveGraphicsQuality();
+  const exteriorLight = quality !== 'high';
+  const interiorLight = quality === 'light';
+  const useAntialias = quality === 'high' || quality === 'hybrid';
+  const highDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const targetRatioFor = (isInside: boolean) => (isInside ? (interiorLight ? 1 : highDpr) : exteriorLight ? 1 : highDpr);
+  const showStats = isPerfHudEnabled();
   let sampleStart = 0,
     sampleFrames = 0;
-  const detail = light ? loadDetail() : undefined;
+  const detail = exteriorLight ? loadDetail() : undefined;
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: !light,
+    antialias: useAntialias,
     alpha: false,
     powerPreference: 'low-power',
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
-  let ratio = light ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+  let ratio = targetRatioFor(state().activeScene === 'interior_room');
   renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
@@ -162,13 +167,21 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
   // r187 的 PCFSoftShadowMap 已移除，渲染器会回退至同一 PCF 滤波器。
   renderer.shadowMap.type = Number(THREE.REVISION) >= 187 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  const lights = stageLight(scene, renderer, light);
+  const lights = stageLight(scene, renderer, interiorLight);
   const camera = new THREE.PerspectiveCamera(46, 1, 0.08, 220);
   const ray = new THREE.Raycaster();
   const textures = createManorTextures();
-  if (light) {
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  if (interiorLight) {
     for (const texture of Object.values(textures))
       if (texture instanceof THREE.Texture) texture.anisotropy = 1;
+  } else if (exteriorLight) {
+    for (const [k, texture] of Object.entries(textures)) {
+      if (texture instanceof THREE.Texture) {
+        const indoorTex = k === 'woodPlank' || k === 'woodBeam' || k === 'plasterWall';
+        texture.anisotropy = Math.min(maxAniso, indoorTex ? 4 : 2);
+      }
+    }
   }
   // The loft and its editing helpers are only needed after entering the house.
   let room: ReturnType<typeof buildInteriorRoom3D>;
@@ -211,7 +224,7 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
   let visibleLayout: PlacedFurniture[] = [];
   scene.add(girl, pet);
   const yard = [new THREE.Vector3(-1.96, 0, 6.95), new THREE.Vector3(-2.79, 0, 6.66)];
-  const house = [new THREE.Vector3(-1.65, 0, 1.93), new THREE.Vector3(-2.76, 0, 2)];
+  const house = [new THREE.Vector3(-2.0, 0, 2.2), new THREE.Vector3(-3.1, 0, 2.2)];
   let girlModel: AnimatedActor3D | undefined,
     fallbackGirlModel: AnimatedActor3D | undefined,
     mapleGirl: StageActor | undefined,
@@ -223,7 +236,9 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
     girlJoy = 0,
     petJoy = 0;
   let lastLayout: PlacedFurniture[] | undefined,
-    lastSelection: string | null = null;
+    lastSelection: string | null = null,
+    lastDishes: Record<string, number> | undefined,
+    lastArtwork: string | null | undefined;
   let plots = state().gardenPlots,
     growthAt = 0;
   const target = new THREE.Vector3(),
@@ -286,7 +301,7 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
         mapleGirl?.root.removeFromParent();
         fallbackGirlModel?.dispose();
         fallbackGirlModel = buildGirl3D(equippedAvatar);
-        if (light)
+        if (exteriorLight)
           fallbackGirlModel.root.traverse((part) => {
             part.castShadow = false;
           });
@@ -327,7 +342,7 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
         maplePet?.root.removeFromParent();
         fallbackPetModel?.dispose();
         fallbackPetModel = buildPet3D(companion.speciesId, companion.equippedSkinId);
-        if (light)
+        if (exteriorLight)
           fallbackPetModel.root.traverse((part) => {
             part.castShadow = false;
           });
@@ -401,7 +416,7 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
     ui().onFurnitureInteract?.(placed, item);
   }
   function syncRoom() {
-    const { roomLayout, activeDrawer } = state();
+    const { roomLayout, activeDrawer, inventory } = state();
     const selected = ui().editing ? ui().selected : null;
     if (roomLayout !== lastLayout || selected !== lastSelection) {
       stopPlay(false);
@@ -417,6 +432,16 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
       }
       lastLayout = roomLayout;
       lastSelection = selected;
+    }
+    if (inventory.cookedDishes !== lastDishes) {
+      room.syncTableDishes(inventory.cookedDishes);
+      lastDishes = inventory.cookedDishes;
+    }
+    const artwork = inventory.easelArtworkDataUrl ?? null;
+    if (artwork !== lastArtwork) {
+      room.syncEaselArtwork(artwork);
+      lastArtwork = artwork;
+      wake();
     }
     room.setGridVisible(ui().editing || activeDrawer === 'furniture');
   }
@@ -499,18 +524,23 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
       return;
     }
     // 用被抓取的三维表面定位手指在占格中的偏移。高床头不会投到后一排。
+    const { gridW: effW, gridH: effH } = getRotatedFootprint(item, placed.rotation);
     const gx = (start.x - GRID_ORIGIN_X) / GRID_CELL_W - placed.x;
     const gy = (start.z - GRID_ORIGIN_Z) / GRID_CELL_D - placed.y;
-    const x = Math.round((point.x - GRID_ORIGIN_X) / GRID_CELL_W - clamp(gx, 0.5, item.gridW - 0.5));
+    const x = Math.round((point.x - GRID_ORIGIN_X) / GRID_CELL_W - clamp(gx, 0.5, effW - 0.5));
     const y =
       item.layer === 'wall_back'
         ? 0
-        : Math.round((point.z - GRID_ORIGIN_Z) / GRID_CELL_D - clamp(gy, 0.5, item.gridH - 0.5));
+        : Math.round((point.z - GRID_ORIGIN_Z) / GRID_CELL_D - clamp(gy, 0.5, effH - 0.5));
     const blocked =
       (item.layer !== 'wall_back' && isLoftCell(x, y) !== point.y > LOFT_HEIGHT / 2) ||
-      hasGridCollision({ item, instanceId: placed.instanceId, x, y }, visibleLayout, CATALOG_MAP);
+      hasGridCollision(
+        { item, instanceId: placed.instanceId, x, y, rotation: placed.rotation },
+        visibleLayout,
+        CATALOG_MAP,
+      );
     drag.drop = { x, y, blocked };
-    room.setDragPreview({ layer: item.layer, gridW: item.gridW, gridH: item.gridH, ...drag.drop });
+    room.setDragPreview({ layer: item.layer, gridW: effW, gridH: effH, ...drag.drop });
   }
   function cancel() {
     drag = null;
@@ -787,8 +817,11 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
       recovery = Math.max(0, recovery - dt);
       const k = THREE.MathUtils.smoothstep(recovery, 0, 0.32);
       const offset = girlModel.root.position;
-      offset.copy(dismount).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -girl.rotation.y).multiplyScalar(k);
-      offset.y += 0.193 * Math.sin(Math.PI * k);
+      offset
+        .copy(dismount)
+        .applyAxisAngle(THREE.Object3D.DEFAULT_UP, -girl.rotation.y)
+        .multiplyScalar(k / Math.max(0.1, girl.scale.x));
+      offset.y += (0.193 / Math.max(0.1, girl.scale.y)) * Math.sin(Math.PI * k);
     }
   }
 
@@ -828,7 +861,7 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
         );
     }
     const ease = instant ? 1 : 1 - Math.exp(-dt * 10);
-    const size = inside ? (full ? 20.9 : 20.3 - 9.4 * closeUp) : 15.5;
+    const size = inside ? (full ? 24.8 : 24.0 - 11.5 * closeUp) : 15.5;
     const distance =
       !inside && full
         ? overviewRadius(camera.aspect, camera.fov, yaw)
@@ -864,14 +897,20 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
     pet.position.copy(b);
     girl.position.y = height(a);
     pet.position.y = height(b);
-    girl.scale.setScalar(1);
+    girl.scale.setScalar(1.2);
     pet.scale.copy(girl.scale);
     girl.rotation.y = 0.12;
     pet.rotation.y = 0.3;
     if (inside && !room) {
-      room = buildInteriorRoom3D(textures, light);
-      effects = playEffects(room.root, light);
+      room = buildInteriorRoom3D(textures, interiorLight);
+      effects = playEffects(room.root, interiorLight);
     }
+    const nextRatio = targetRatioFor(inside);
+    if (nextRatio !== ratio) {
+      ratio = nextRatio;
+      renderer.setPixelRatio(ratio);
+    }
+    slow = fast = 0;
     // Detach the inactive tree so WebGLRenderer skips its world matrix updates too.
     if (room) room.root.removeFromParent();
     farm!.root.removeFromParent();
@@ -951,18 +990,22 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
     )
       until = now + 1050;
     const busy = now < until;
-    const period = 1000 / (busy ? (light ? 30 : 60) : light ? 15 : 30);
+    const sceneLight = inside ? interiorLight : exteriorLight;
+    const period = 1000 / (busy ? (sceneLight ? 30 : 60) : sceneLight ? 15 : 30);
     const forced = changed || period !== interval || repaintShelf || !last;
     if (!forced && now + 1 < nextFrame) return;
     // Deadline accumulation avoids a 30 -> 20 fps drop from a single late vsync.
     nextFrame = (forced || now - nextFrame >= period ? now : nextFrame) + period;
     interval = period;
     const gap = last ? now - last : period;
-    if (light && busy && !forced && gap < 500) {
-      slow = gap > 42 ? slow + 1 : Math.max(0, slow - 1);
-      fast = gap <= 36 ? fast + 1 : 0;
-      if ((ratio === 1 && slow >= 9) || (ratio < 1 && fast >= 180)) {
-        ratio = ratio === 1 ? 0.85 : 1;
+    if (exteriorLight && busy && !forced && gap < 500) {
+      const highTarget = targetRatioFor(inside);
+      const lowTarget = inside && !interiorLight ? Math.min(highTarget, 1.25) : 0.85;
+      const slowThresh = inside && !interiorLight ? 54 : 44;
+      slow = gap > slowThresh ? slow + 1 : Math.max(0, slow - 1);
+      fast = gap <= 38 ? fast + 1 : 0;
+      if ((ratio > lowTarget && slow >= 10) || (ratio < highTarget && fast >= 180)) {
+        ratio = ratio > lowTarget ? lowTarget : highTarget;
         renderer.setPixelRatio(ratio);
         slow = fast = 0;
       }
@@ -1013,17 +1056,17 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
       effects?.(play);
     } else farm?.update(dt, elapsed, dusk, girl.position, overview);
     aim(dt, changed);
-    if (light) {
-      mapleGirl?.setDistance(camera.position.distanceTo(girl.position));
-      maplePet?.setDistance(camera.position.distanceTo(pet.position));
+    if (exteriorLight) {
+      mapleGirl?.setDistance(inside ? 0 : camera.position.distanceTo(girl.position));
+      maplePet?.setDistance(inside ? 0 : camera.position.distanceTo(pet.position));
     }
     // Moving actors use soft contact shadows on tablets. A stationary sun and
     // static scenery can share a depth pass until a placement or light changes.
     const lightChanged = dusk !== lastLight && (dusk === 0 || dusk === 1 || now >= shadowAt);
-    if (changed || lightChanged || (!light && (now >= shadowAt || drag))) {
+    if (changed || lightChanged || (quality === 'high' && (now >= shadowAt || drag))) {
       renderer.shadowMap.needsUpdate = true;
       lastLight = dusk;
-      shadowAt = now + (light ? 180 : busy ? 67 : 250);
+      shadowAt = now + (exteriorLight ? 180 : busy ? 67 : 250);
     }
     renderer.render(scene, camera);
     if (showStats) {
@@ -1034,9 +1077,21 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
         sampleFrames++;
         if (now - sampleStart >= 1000) {
           const fps = ((1000 * sampleFrames) / (now - sampleStart)).toFixed(1);
+          const qualityTag =
+            quality === 'high'
+              ? '全局高清'
+              : quality === 'light'
+                ? '极速流畅'
+                : quality === 'hybrid'
+                  ? inside
+                    ? '混合高清·室内'
+                    : '混合高清·室外'
+                  : inside
+                    ? '混合省电·室内'
+                    : '混合省电·室外';
           options.report(
             [
-              light ? '流畅' : '高清',
+              qualityTag,
               busy ? '操作' : '待机',
               fps + ' FPS',
               canvas.width + '×' + canvas.height,
@@ -1090,7 +1145,7 @@ export function createWorld(canvas: HTMLCanvasElement, ui: () => StageUI) {
     (n) => {
       if (!disposed) ui().progress(n);
     },
-    light,
+    exteriorLight,
     detail ?? Promise.resolve(undefined),
   )
     .then((loaded) => {

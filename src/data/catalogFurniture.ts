@@ -72,7 +72,7 @@ export const FURNITURE_CATALOG: FurnitureItem[] = [
     voiceText: '软乎乎的草莓奶油云朵圆毯，光着小脚丫踩上去像踩在棉花糖上！',
     price: 50,
     layer: 'rug',
-    gridW: 3,
+    gridW: 2,
     gridH: 2,
     setId: 'sweet_bedroom',
     interactionKind: 'decor',

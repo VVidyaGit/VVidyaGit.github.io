@@ -1,12 +1,80 @@
 import * as THREE from 'three';
 
-export function prefersLightGraphics() {
-  const override = new URLSearchParams(location.search).get('quality');
-  if (override === 'high' || override === 'light') return override === 'light';
+export type GraphicsQualityMode = 'auto' | 'hybrid' | 'hybrid_smooth' | 'light' | 'high';
+export type ResolvedGraphicsQuality = 'hybrid' | 'hybrid_smooth' | 'light' | 'high';
+
+const QUALITY_STORAGE_KEY = 'kids_manor_graphics_quality';
+const PERF_HUD_STORAGE_KEY = 'kids_manor_show_perf_hud';
+export const QUALITY_CHANGE_EVENT = 'kids-manor-quality-change';
+
+const VALID_MODES: readonly GraphicsQualityMode[] = ['auto', 'hybrid', 'hybrid_smooth', 'light', 'high'];
+
+export function isPerfHudEnabled(): boolean {
+  const param = new URLSearchParams(location.search).get('perf');
+  if (param === '0') return false;
+  if (param === '1') return true;
+  try {
+    const raw = window.localStorage.getItem(PERF_HUD_STORAGE_KEY);
+    if (raw === '0') return false;
+    if (raw === '1') return true;
+  } catch {
+    // 忽略 storage 异常
+  }
+  // 默认日常开启帧率与画质状态显示
+  return true;
+}
+
+export function setPerfHudEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(PERF_HUD_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // 忽略异常
+  }
+  window.dispatchEvent(new CustomEvent(QUALITY_CHANGE_EVENT, { detail: { perfHud: enabled } }));
+}
+
+export function isCompactTouchDevice(): boolean {
   return (
     (navigator.maxTouchPoints > 1 || matchMedia('(pointer: coarse)').matches) &&
     Math.min(innerWidth, innerHeight) <= 1024
   );
+}
+
+export function getSavedGraphicsQuality(): GraphicsQualityMode {
+  try {
+    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    if (raw && (VALID_MODES as readonly string[]).includes(raw)) {
+      return raw as GraphicsQualityMode;
+    }
+  } catch {
+    // 忽略隐私模式或禁用 storage 的异常
+  }
+  return 'auto';
+}
+
+export function setSavedGraphicsQuality(mode: GraphicsQualityMode): void {
+  try {
+    if (mode === 'auto') window.localStorage.removeItem(QUALITY_STORAGE_KEY);
+    else window.localStorage.setItem(QUALITY_STORAGE_KEY, mode);
+  } catch {
+    // 忽略异常
+  }
+  window.dispatchEvent(new CustomEvent(QUALITY_CHANGE_EVENT, { detail: mode }));
+}
+
+export function resolveGraphicsQuality(): ResolvedGraphicsQuality {
+  const override = new URLSearchParams(location.search).get('quality');
+  if (override === 'high' || override === 'light' || override === 'hybrid' || override === 'hybrid_smooth') {
+    return override;
+  }
+  const saved = getSavedGraphicsQuality();
+  if (saved !== 'auto') return saved;
+  // 平板/触控设备默认启用「方案 B」：室内 1.5x 视网膜高清 + 室外 LOD 流畅 + 抗锯齿
+  return isCompactTouchDevice() ? 'hybrid' : 'high';
+}
+
+export function prefersLightGraphics() {
+  return resolveGraphicsQuality() !== 'high';
 }
 
 interface LibraryDocument {

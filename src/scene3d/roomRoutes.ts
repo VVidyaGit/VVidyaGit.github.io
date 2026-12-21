@@ -4,11 +4,11 @@ import type { SweetFurniture } from './sweetFurniture';
 
 // 同一张可达网格服务于女孩、宠物和家具。只在摆放变化时重建，不在逐帧跟随时寻路。
 const step = 0.16,
-  cols = 83,
-  rows = 53;
+  cols = 107,
+  rows = 67;
 const count = cols * rows;
-const xAt = (i: number) => ((i % cols) - 41) * step;
-const zAt = (i: number) => (Math.floor(i / cols) - 26) * step;
+const xAt = (i: number) => ((i % cols) - 53) * step;
+const zAt = (i: number) => (Math.floor(i / cols) - 33) * step;
 function point(x: number, z: number) {
   return new Vector3(x, getInteriorWalkHeight(x, z), z);
 }

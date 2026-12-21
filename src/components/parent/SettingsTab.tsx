@@ -6,6 +6,14 @@
  */
 import { useState } from 'react';
 import { db } from '../../db/database';
+import {
+  getSavedGraphicsQuality,
+  isPerfHudEnabled,
+  resolveGraphicsQuality,
+  setPerfHudEnabled,
+  setSavedGraphicsQuality,
+  type GraphicsQualityMode,
+} from '../../scene3d/detail';
 import { useGameStore } from '../../store/useGameStore';
 import { clearSessionPersisted, unlockSessionNow } from '../../utils/sessionGuard';
 import { playClick, playCoin, playErrorSoft } from '../../utils/sound';
@@ -65,6 +73,10 @@ export function SettingsTab() {
   const [cooldownMinutes, setCooldownMinutes] = useState<number>(
     parentSettings.sessionCooldownMinutes ?? 30,
   );
+  const [graphicsMode, setGraphicsMode] = useState<GraphicsQualityMode>(() =>
+    getSavedGraphicsQuality(),
+  );
+  const [showPerfHud, setShowPerfHud] = useState<boolean>(() => isPerfHudEnabled());
   const [saving, setSaving] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -390,6 +402,87 @@ export function SettingsTab() {
           >
             {saving ? '保存中…' : '💾 保存防沉迷与经济设置'}
           </button>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="3D 画质与流畅度模式（实时生效，无需刷新）" icon="🖼️">
+        <p className="mb-3 text-sm font-bold text-[#8A6A4A]">
+          老 iPad 推荐「室内高清 + 室外流畅」：进屋自动 1.5× 视网膜高清，出屋自动切换轻量流畅模式。若室外开抗锯齿略掉帧，可一键切换「省电版」对比！
+        </p>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {(
+            [
+              {
+                id: 'hybrid' as const,
+                title: '✨ 室内高清 + 室外流畅（抗锯齿 · 默认）',
+                desc: '室内 1.5× 视网膜高清 + 硬件抗锯齿 + 静态阴影；室外自动降载保流畅。',
+              },
+              {
+                id: 'hybrid_smooth' as const,
+                title: '⚡ 室内高清 + 室外流畅（省电版）',
+                desc: '同样室内 1.5× 高清 / 室外流畅，但关闭抗锯齿以省显存并提升室外帧率。',
+              },
+              {
+                id: 'light' as const,
+                title: '🌿 极速流畅（全场景省电）',
+                desc: '室外与室内均以最高帧率和最低发热为先，适合老设备长时间游玩。',
+              },
+              {
+                id: 'high' as const,
+                title: '💎 全局高清（新款 iPad / 电脑）',
+                desc: '室外与室内全程 1.5× 视网膜高清 + 完整模型 + 抗锯齿。',
+              },
+            ] as const
+          ).map((opt) => {
+            const effectiveMode =
+              graphicsMode === 'auto' ? resolveGraphicsQuality() : graphicsMode;
+            const active = effectiveMode === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  playClick();
+                  setGraphicsMode(opt.id);
+                  setSavedGraphicsQuality(opt.id);
+                  showNotice({
+                    kind: 'success',
+                    text: `已切换为「${opt.title}」，关闭家长后台即可看到最新 3D 画质！`,
+                  });
+                }}
+                className={`flex min-h-[78px] flex-col items-start justify-center rounded-2xl border-2 p-3 text-left active:translate-y-[1px] ${
+                  active
+                    ? 'border-amber-400 bg-amber-100 text-[#5B3618] shadow-sm'
+                    : 'border-warm-200 bg-[#FFFDF7] text-[#6B4A2B]'
+                }`}
+              >
+                <span className="text-sm font-black">{opt.title}</span>
+                <span className="mt-1 text-xs font-bold text-[#8A6A4A]">{opt.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border-2 border-warm-100 bg-[#FFFDF7] p-3">
+          <div>
+            <p className="text-sm font-extrabold text-[#8A6A4A]">📊 左上角显示实时画质与帧率（FPS）</p>
+            <p className="mt-0.5 text-xs font-bold text-[#A08060]">
+              默认开启，便于随时观察室内外画质档位与流畅度；正式交付孩子也可随时关闭。
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={showPerfHud}
+            onChange={(checked) => {
+              playClick();
+              setShowPerfHud(checked);
+              setPerfHudEnabled(checked);
+              showNotice({
+                kind: 'success',
+                text: checked ? '已开启左上角实时帧率显示！' : '已隐藏左上角帧率显示！',
+              });
+            }}
+            label="显示实时帧率开关"
+          />
         </div>
       </SectionCard>
 

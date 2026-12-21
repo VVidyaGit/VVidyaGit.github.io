@@ -100,11 +100,15 @@ export function playEffects(root: T.Group, light: boolean) {
     active = g;
     g.visible = true;
     const wall = play.item.layer === 'wall_back';
-    g.position.copy(f.position);
     const top = heights[kind] ?? Math.min(f.userData.bounds.max.y, 2.13) - 0.27;
-    g.position.y += wall ? 0.12 : play.item.layer === 'rug' ? 0.09 : top;
-    if (kind === 'cook') g.position.x -= 0.639 * f.scale.x;
-    g.position.z += wall ? 0.38 : kind === 'cook' ? -0.121 : kind === 'sit' ? 0.859 : 0.22;
+    const localOffset = new T.Vector3(
+      kind === 'cook' ? -0.639 : 0,
+      wall ? 0.12 : play.item.layer === 'rug' ? 0.09 : top,
+      wall ? 0.38 : kind === 'cook' ? -0.121 : kind === 'sit' ? 0.859 : 0.22,
+    );
+    localOffset.multiply(f.scale).applyQuaternion(f.quaternion);
+    g.position.copy(f.position).add(localOffset);
+    g.rotation.y = f.rotation.y;
     g.children.forEach((m, i) => {
       const phase = (t * (which === 'steam' ? 1.06 : 0.76) + i / g.children.length) % 1;
       const a = i * 2.4;
@@ -244,25 +248,31 @@ export class DollhousePlay {
     this.seated = kind === 'sit' || kind === 'sleep' || kind === 'rock' || kind === 'music';
     this.approach = this.seated || kind === 'cook' || kind === 'vanity' || kind === 'dine';
     if (item.id === 'fur_sweet_lamp') f.lamp = !(f.lamp ?? dusk);
-    const front = (f.userData.bounds as T.Box3).max.z;
-    const spot = f.position.clone();
+    const bounds = f.userData.bounds as T.Box3;
+    const front = bounds.max.z;
+    const localToWorld = (lx: number, ly: number, lz: number) =>
+      new T.Vector3(lx, ly, lz).multiply(f.scale).applyQuaternion(f.quaternion).add(f.position);
+    const clampSpot = (v: T.Vector3) => {
+      v.x = T.MathUtils.clamp(v.x, -8.08, 8.12);
+      v.z = T.MathUtils.clamp(v.z, -4.96, f.position.y > 0 ? -2.24 : 4.9);
+      return v;
+    };
+    let spot: T.Vector3;
     if (kind === 'rock' || kind === 'sleep') {
-      const distance = (kind === 'rock' ? 0.872 : 1.837) * Math.sign(f.scale.x);
-      spot.x -= distance;
-      if (!routes.onLevel(spot)) {
-        const other = spot.clone();
-        other.x += 2 * distance;
-        if (routes.onLevel(other)) spot.copy(other);
-      }
+      const distance = kind === 'rock' ? 0.872 : 1.837;
+      const candidates = [
+        localToWorld(-distance, 0, 0),
+        localToWorld(distance, 0, 0),
+        localToWorld(0, 0, front + 0.45),
+        localToWorld(0, 0, bounds.min.z - 0.45),
+      ];
+      spot = candidates.find((c) => routes.onLevel(c)) ?? clampSpot(candidates[0]);
     } else if (kind === 'cook') {
-      spot.x -= 0.639 * f.scale.x;
-      spot.z += 0.826 * f.scale.z;
-    } else if (kind === 'music' || kind === 'vanity')
-      spot.z += (kind === 'music' ? 0.891 : 0.718) * f.scale.z;
-    else spot.z += front * f.scale.z + 0.346;
-    if (kind === 'sit' || kind === 'cook' || kind === 'music' || kind === 'vanity') {
-      // 柜前理想位置超出前沿时就近贴边，仍站在同一楼层。
-      spot.z = Math.min(spot.z, f.position.y > 0 ? -1.374 : 4.05);
+      spot = clampSpot(localToWorld(-0.639, 0, 0.826));
+    } else if (kind === 'music' || kind === 'vanity') {
+      spot = clampSpot(localToWorld(0, 0, kind === 'music' ? 0.891 : 0.718));
+    } else {
+      spot = clampSpot(localToWorld(0, 0, front + 0.346));
     }
     this.route = this.approach ? routes.path(girl.position, spot) : [];
     this.exit = this.route[this.route.length - 1]?.clone() ?? girl.position.clone();
@@ -315,34 +325,42 @@ export class DollhousePlay {
     f.weight = ease(f.age / (kind === 'cook' ? 0.166 : 0.346)) * ease((this.duration - t) / 0.43);
     if (!this.approach || t < 0) return;
     const k = ease(t / 0.51) * ease((this.duration - t) / 0.51);
-    let yaw = 0;
-    if (kind === 'music') yaw = PI;
+    let yaw = f.rotation.y;
+    if (kind === 'music') yaw = f.rotation.y + PI;
     else if (!this.seated) {
-      const x = f.position.x - this.exit.x,
-        z = f.position.z - this.exit.z;
-      yaw = kind === 'cook' ? Math.atan2(x - 0.639 * f.scale.x, z - 0.121 * f.scale.z) : Math.atan2(x, z);
+      if (kind === 'cook') {
+        const pot = new T.Vector3(-0.639, 0, -0.121)
+          .multiply(f.scale)
+          .applyQuaternion(f.quaternion)
+          .add(f.position);
+        yaw = Math.atan2(pot.x - this.exit.x, pot.z - this.exit.z);
+      } else {
+        yaw = Math.atan2(f.position.x - this.exit.x, f.position.z - this.exit.z);
+      }
     }
+    girl.rotation.order = 'YXZ';
     girl.rotation.y =
       this.startYaw + Math.atan2(sin(yaw - this.startYaw), cos(yaw - this.startYaw)) * ease(t / 0.322);
     if (kind === 'vanity') girl.rotation.y += 2 * PI * ease((t - 0.272) / 1.178);
     if (!this.seated) return;
     const pos = this.target;
-    if (kind === 'sleep') pos.set(0, 1.061, 0.514);
-    else if (kind === 'sit') pos.set(0, 0.282, 0.548);
-    else if (kind === 'music') pos.set(0, 0.19, 0.563);
+    if (kind === 'sleep') pos.set(0, 1.04, 0.72);
+    else if (kind === 'sit') pos.set(0, 0.215, 0.548);
+    else if (kind === 'music') pos.set(0, 0.125, 0.575);
     else {
-      pos.set(0, 0.807, -0.143);
+      pos.set(0, 0.735, -0.143);
       f.update(0, 0);
       pos.applyQuaternion(f.body.quaternion).add(f.body.position);
       girl.rotation.x = k * f.body.rotation.x;
     }
-    pos.multiply(f.scale).add(f.position);
+    pos.multiply(f.scale).applyQuaternion(f.quaternion).add(f.position);
     girl.position.lerpVectors(this.exit, pos, k);
     girl.position.y += sin(PI * k) * (kind === 'rock' ? 0.47 : 0.296);
   }
   end(girl: T.Group) {
     if (this.seated && this.t >= 0) girl.position.copy(this.exit);
     girl.rotation.x = 0;
+    girl.rotation.order = 'XYZ';
     this.f.age = -1;
     this.f.weight = 0;
   }

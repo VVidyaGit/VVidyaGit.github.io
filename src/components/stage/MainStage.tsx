@@ -11,6 +11,9 @@ import { CelebrationOverlay } from '../tasks/CelebrationOverlay';
 import { RealRewardShopDrawer } from '../rewards/RealRewardShopDrawer';
 import { FurnitureDrawer } from '../home/FurnitureDrawer';
 import { KitchenMiniGameModal, type KitchenModalMode } from '../home/KitchenMiniGameModal';
+import { ClockStudyModal } from '../home/ClockStudyModal';
+import { BookshelfStudyModal } from '../home/BookshelfStudyModal';
+import { EaselStudyModal } from '../home/EaselStudyModal';
 import { GardenDrawer } from '../garden/GardenDrawer';
 import { PinGateModal } from '../parent/PinGateModal';
 import { ParentDashboard } from '../parent/ParentDashboard';
@@ -23,7 +26,7 @@ import {
   unlockSessionNow,
   type SessionGuardSnapshot,
 } from '../../utils/sessionGuard';
-import { playCelebrate, playClick, playCoin, playErrorSoft, playPetHappy } from '../../utils/sound';
+import { playCelebrate, playClick, playCuckoo, playErrorSoft, playPetHappy } from '../../utils/sound';
 import { speak } from '../../utils/speech';
 import type { FurnitureItem, PlacedFurniture } from '../../types/game';
 
@@ -42,6 +45,7 @@ export function MainStage() {
   const [dusk, setDusk] = useState(false);
   const [overview, setOverview] = useState(false);
   const [kitchenMode, setKitchenMode] = useState<KitchenModalMode | null>(null);
+  const [studyMode, setStudyMode] = useState<'clock' | 'bookshelf' | 'easel' | null>(null);
 
   const sessionConfig = useMemo(
     () => ({
@@ -111,6 +115,7 @@ export function MainStage() {
       setDusk(true);
       setEditing(false);
       setKitchenMode(null);
+      setStudyMode(null);
       setActiveDrawer(null);
       if (!parentModeOpen) {
         speak(
@@ -182,7 +187,6 @@ export function MainStage() {
       return;
     }
     if (kind === 'music') {
-      playCoin();
       speak('叮叮咚咚～一闪一闪亮晶晶，你弹的小钢琴真好听！', speechOptions);
       return;
     }
@@ -191,20 +195,32 @@ export function MainStage() {
       speak('给郁金香小盆栽浇浇水，花瓣香香的开得更漂亮啦！', speechOptions);
       return;
     }
+    if (kind === 'sleep') {
+      speak('盖好软软的草莓小被子，晚安，做个甜甜的好梦哦！', speechOptions);
+      return;
+    }
     if (kind === 'clock') {
       const now = new Date();
-      playClick();
-      speak(`布谷布谷～现在是 ${now.getHours()} 点 ${now.getMinutes()} 分哦！`, speechOptions);
+      playCuckoo();
+      setStudyMode('clock');
+      speak(`布谷布谷～现在是 ${now.getHours()} 点 ${now.getMinutes()} 分，来拨一拨指针学认时间吧！`, speechOptions);
       return;
     }
     if (kind === 'bookshelf') {
       playClick();
-      speak('童话绘本小书架里住着好多好听的故事和字宝宝！', speechOptions);
+      setStudyMode('bookshelf');
+      speak('打开童话绘本小书架啦，想听故事还是认识字宝宝呀？', speechOptions);
       return;
     }
     if (kind === 'easel') {
       playClick();
-      speak('这是小小画家涂鸦板，很快就能在这里画画并挂上小屋墙壁啦！', speechOptions);
+      setStudyMode('easel');
+      speak('打开小小画家涂鸦板啦，画完可以挂到小屋的木画架上哦！', speechOptions);
+      return;
+    }
+    if (item.id === 'fur_sweet_lamp') {
+      playClick();
+      speak('小熊云朵落地灯咔哒一声切换啦，暖融融的好像童话月亮！', speechOptions);
       return;
     }
     playClick();
@@ -218,7 +234,14 @@ export function MainStage() {
         overview={overview}
         editing={editing}
         setEditing={setEditing}
-        blocked={pinGateOpen || parentModeOpen || celebrating || sessionSnapshot.locked || kitchenMode !== null}
+        blocked={
+          pinGateOpen ||
+          parentModeOpen ||
+          celebrating ||
+          sessionSnapshot.locked ||
+          kitchenMode !== null ||
+          studyMode !== null
+        }
         onPlot={setPlot}
         onFurnitureInteract={handleFurnitureInteract}
       />
@@ -244,6 +267,11 @@ export function MainStage() {
       {kitchenMode ? (
         <KitchenMiniGameModal initialMode={kitchenMode} onClose={() => setKitchenMode(null)} />
       ) : null}
+
+      {/* Batch 11 成长互动角启蒙教具（布谷鸟挂钟 / 绘本识字书架 / 小小画家涂鸦板） */}
+      {studyMode === 'clock' ? <ClockStudyModal onClose={() => setStudyMode(null)} /> : null}
+      {studyMode === 'bookshelf' ? <BookshelfStudyModal onClose={() => setStudyMode(null)} /> : null}
+      {studyMode === 'easel' ? <EaselStudyModal onClose={() => setStudyMode(null)} /> : null}
 
       {/* 庆祝礼花浮层（仅在非家长端时自动弹出） */}
       <CelebrationOverlay />

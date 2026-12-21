@@ -6,6 +6,9 @@
  */
 // 在原有缓存内增量更新，避免升级时同时存放两份庄园和人物模型。
 const CACHE_NAME = 'kids-manor-offline-v3';
+const SOUNDTRACK = '/assets/audio/farm_bgm.mp3';
+const VOICE_ROOT = '/assets/audio/voice/';
+const VOICE_MANIFEST = '__VOICE_MANIFEST__';
 
 const PRECACHE_URLS = [
   '/',
@@ -56,7 +59,7 @@ const PRECACHE_URLS = [
   '/assets/models/maple/pet_skin_dino_sunglasses.glb',
   '/assets/models/maple/pet_skin_bunny_flower_crown.glb',
   '/assets/models/maple/pet_skin_corgi_cape.glb',
-  '/assets/audio/farm_bgm.mp3',
+  SOUNDTRACK,
   '/assets/pets/orange_cat.png',
   '/assets/pets/baby_dino.png',
   '/assets/pets/white_bunny.png',
@@ -96,6 +99,42 @@ async function cacheSoundtrack(cache, url) {
   );
 }
 
+// Parallelism is limited to two 512 KiB groups. Only full MP3 responses are
+// stored, even when the host serves partial responses for media URLs.
+async function installVoices(cache) {
+  const response = await fetch(VOICE_MANIFEST, { cache: 'no-store' });
+  if (response.status !== 200) throw Error('Missing voice manifest');
+  const groups = await response.clone().json();
+  const existing = new Set((await cache.keys()).map(req => new URL(req.url).pathname));
+  const wanted = new Set();
+  async function next() {
+    while (groups.length) {
+      const { url, clips } = groups.shift();
+      const paths = clips.map(([id]) => VOICE_ROOT + id + '.mp3');
+      for (const path of paths) wanted.add(path);
+      if (paths.every(path => existing.has(path))) continue;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.status !== 200) throw Error(url);
+      const data = await res.arrayBuffer();
+      if (data.byteLength !== clips.reduce((n, clip) => n + clip[1], 0)) throw Error(url);
+      let offset = 0;
+      for (let i = 0; i < clips.length; i++) {
+        const length = clips[i][1];
+        if (!existing.has(paths[i])) {
+          const bytes = data.slice(offset, offset + length);
+          await cache.put(paths[i], new Response(bytes, {
+            headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(length), 'Accept-Ranges': 'bytes' },
+          }));
+        }
+        offset += length;
+      }
+    }
+  }
+  await Promise.all([next(), next()]);
+  await cache.put(VOICE_MANIFEST, response);
+  return wanted;
+}
+
 async function installGame() {
   const cache = await caches.open(CACHE_NAME);
   const index = await fetch('/index.html', { cache: 'reload' });
@@ -113,19 +152,23 @@ async function installGame() {
         if (res.status !== 200 || res.headers.get('content-type')?.includes('text/html')) throw Error(url);
         await cache.put(url, res);
       } catch (error) {
-        if (url.endsWith('.mp3')) await cacheSoundtrack(cache, url).catch(() => {});
+        if (url === SOUNDTRACK) await cacheSoundtrack(cache, url).catch(() => {});
         // 音频和减面索引可以缺省，完整模型和入口脚本必须可用。
-        if (!url.endsWith('.mp3') && !url.endsWith('/manor-lod-v1.glb')) throw error;
+        if (url !== SOUNDTRACK && !url.endsWith('/manor-lod-v1.glb')) throw error;
       }
     }
   }
   await Promise.all([cacheNext(), cacheNext(), cacheNext()]);
+  const voices = await installVoices(cache);
   await cache.put('/index.html', index.clone());
   await cache.put('/', index);
   // Retire only superseded Vite entry files, after the full replacement has been cached.
   const urls = await cache.keys();
   for (const req of urls) {
     const path = new URL(req.url).pathname;
+    if ((path.startsWith(VOICE_ROOT) && !voices.has(path)) ||
+        (path.startsWith('/offline-voice/') && path !== VOICE_MANIFEST) ||
+        path.startsWith('/assets/audio/voice-preview/')) await cache.delete(req);
     if (/^\/assets\/(?:index|polyfills)-[\w-]+\.(?:js|css)$/.test(path) && !bundles.includes(path))
       await cache.delete(req);
   }
@@ -152,11 +195,11 @@ self.addEventListener('activate', (event) => {
 async function audioRange(req, path) {
   const cached = await caches.match(path, { cacheName: CACHE_NAME, ignoreVary: true });
   if (!cached) return fetch(req);
-  const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') || '');
-  if (!match) return cached;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+  if (!match || (!match[1] && !match[2])) return cached;
   const data = await cached.blob();
-  const start = Number(match[1]);
-  const end = match[2] ? Math.min(Number(match[2]), data.size - 1) : data.size - 1;
+  const start = match[1] ? Number(match[1]) : Math.max(0, data.size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), data.size - 1) : data.size - 1;
   if (start > end)
     return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + data.size } });
   return new Response(data.slice(start, end + 1), {
@@ -188,6 +231,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Respond to Safari's initial two-byte probe and subsequent seek requests.
+  if (url.pathname.startsWith('/offline-voice/') && url.pathname.endsWith('.bin')) return;
   if (req.headers.has('range') && url.pathname.endsWith('.mp3')) {
     event.respondWith(audioRange(req, url.pathname));
     return;
@@ -204,7 +248,8 @@ self.addEventListener('fetch', (event) => {
       .then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
+          if (res && res.status === 200 && res.type === 'basic' &&
+              (!url.pathname.startsWith(VOICE_ROOT) || res.headers.get('content-type')?.startsWith('audio/'))) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           }

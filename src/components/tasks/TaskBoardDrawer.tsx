@@ -70,7 +70,7 @@ export function TaskBoardDrawer() {
 
   const handleSpeak = (task: TaskItem) => {
     playClick();
-    speak(task.voiceText, speechOptions);
+    speak(task.voiceText, { ...speechOptions, fallback: 'task' });
   };
 
   const handleSubmit = async (task: TaskItem) => {

@@ -1,4 +1,5 @@
 import { useGameStore } from '../store/useGameStore';
+import { onSpeechChange } from './speech';
 
 export function mountFarmBgm() {
   const audio = new Audio();
@@ -10,10 +11,11 @@ export function mountFarmBgm() {
   let unlocked = false;
   let playing = false;
   let closed = false;
+  let ducked = false;
   const enabled = () => useGameStore.getState().profile.soundEnabled && !document.hidden && !closed;
   function volume() {
-    const level = window.speechSynthesis?.speaking ? 0.07 : 0.22;
-    if (gain && context) gain.gain.setTargetAtTime(level, context.currentTime, 0.05);
+    const level = ducked ? 0.07 : 0.22;
+    if (gain && context) gain.gain.setTargetAtTime(level, context.currentTime, ducked ? 0.04 : 0.18);
     else audio.volume = level;
   }
   function sync() {
@@ -56,7 +58,10 @@ export function mountFarmBgm() {
   const unsubscribe = useGameStore.subscribe((s, p) => {
     if (s.profile.soundEnabled !== p.profile.soundEnabled) sync();
   });
-  const timer = window.setInterval(volume, 160);
+  const unsubscribeSpeech = onSpeechChange((playing) => {
+    ducked = playing;
+    volume();
+  });
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('pointerup', unlock);
   window.addEventListener('click', unlock);
@@ -64,7 +69,7 @@ export function mountFarmBgm() {
   return () => {
     closed = true;
     unsubscribe();
-    clearInterval(timer);
+    unsubscribeSpeech();
     window.removeEventListener('pointerup', unlock);
     window.removeEventListener('click', unlock);
     window.removeEventListener('keydown', unlock);

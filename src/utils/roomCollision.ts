@@ -13,6 +13,7 @@ import {
   ROOM_GRID_ROWS,
   type FurnitureItem,
   type FurnitureLayer,
+  type FurnitureRotation,
   type FurnitureSetDef,
   type PlacedFurniture,
 } from '../types/game';
@@ -21,23 +22,42 @@ import {
 export const BLOCKED_FLOOR_CELLS = [
   [0, 1],
   [0, 2],
-  [4, 0],
-  [4, 1],
+  [5, 0],
+  [5, 1],
 ] as const;
-export const LOFT_COLUMN = 5;
+export const LOFT_COLUMN = 6;
 export const LOFT_ROWS = 2;
 export const isLoftCell = (x: number, y: number) =>
   x >= LOFT_COLUMN && x < ROOM_GRID_COLS && y >= 0 && y < LOFT_ROWS;
+
+export function normalizeRotation(rotation?: number): FurnitureRotation {
+  const n = Math.round(rotation ?? 0);
+  return ((((n % 4) + 4) % 4) as FurnitureRotation);
+}
+
+/** 根据顺时针旋转角度计算有效占地网格宽高（墙饰不旋转） */
+export function getRotatedFootprint(
+  item: Pick<FurnitureItem, 'layer' | 'gridW' | 'gridH'>,
+  rotation?: number,
+): { gridW: number; gridH: number } {
+  if (item.layer === 'wall_back') return { gridW: item.gridW, gridH: 1 };
+  const rot = normalizeRotation(rotation);
+  if (rot % 2 === 1) {
+    return { gridW: item.gridH, gridH: item.gridW };
+  }
+  return { gridW: item.gridW, gridH: item.gridH };
+}
 
 export function crossesFloors(x: number, y: number, w: number, h: number) {
   const overlaps = x + w > LOFT_COLUMN && y < LOFT_ROWS;
   return overlaps && (x < LOFT_COLUMN || y + h > LOFT_ROWS);
 }
-export function crossesBuilding(item: FurnitureItem, x: number, y: number) {
+export function crossesBuilding(item: FurnitureItem, x: number, y: number, rotation?: number) {
   if (item.layer === 'wall_back') return false;
+  const { gridW, gridH } = getRotatedFootprint(item, rotation);
   return (
-    crossesFloors(x, y, item.gridW, item.gridH) ||
-    BLOCKED_FLOOR_CELLS.some(([cx, cy]) => cx >= x && cx < x + item.gridW && cy >= y && cy < y + item.gridH)
+    crossesFloors(x, y, gridW, gridH) ||
+    BLOCKED_FLOOR_CELLS.some(([cx, cy]) => cx >= x && cx < x + gridW && cy >= y && cy < y + gridH)
   );
 }
 
@@ -46,6 +66,7 @@ export interface GridPlacementCandidate {
   item: FurnitureItem;
   x: number;
   y: number;
+  rotation?: FurnitureRotation;
 }
 
 export function getLayerMaxRows(layer: FurnitureLayer): number {
@@ -72,22 +93,22 @@ export function hasGridCollision(
   placedList: PlacedFurniture[],
   catalogMap: ReadonlyMap<string, FurnitureItem>,
 ): boolean {
-  const { item, x, y, instanceId } = candidate;
-  const effH = item.layer === 'wall_back' ? 1 : item.gridH;
-  if (!isWithinRoomBounds(item.layer, x, y, item.gridW, effH)) {
+  const { item, x, y, instanceId, rotation } = candidate;
+  const { gridW: effW, gridH: effH } = getRotatedFootprint(item, rotation);
+  if (!isWithinRoomBounds(item.layer, x, y, effW, effH)) {
     return true;
   }
 
-  if (crossesBuilding(item, x, y)) return true;
+  if (crossesBuilding(item, x, y, rotation)) return true;
   for (const existing of placedList) {
     if (instanceId && existing.instanceId === instanceId) continue;
     if (existing.layer !== item.layer) continue;
 
     const existingItem = catalogMap.get(existing.itemId);
     if (!existingItem) continue;
-    const exH = existing.layer === 'wall_back' ? 1 : existingItem.gridH;
+    const { gridW: exW, gridH: exH } = getRotatedFootprint(existingItem, existing.rotation);
 
-    const overlapX = x < existing.x + existingItem.gridW && x + item.gridW > existing.x;
+    const overlapX = x < existing.x + exW && x + effW > existing.x;
     const overlapY = y < existing.y + exH && y + effH > existing.y;
     if (overlapX && overlapY) {
       return true;
@@ -96,17 +117,56 @@ export function hasGridCollision(
   return false;
 }
 
+/** 旋转后若原地轻微顶墙或碰边，自动在就近 ±1~2 格内寻找最贴近原中心的合法格位 */
+export function findNearestRotationSlot(
+  placed: PlacedFurniture,
+  item: FurnitureItem,
+  nextRotation: FurnitureRotation,
+  placedList: PlacedFurniture[],
+  catalogMap: ReadonlyMap<string, FurnitureItem>,
+): { x: number; y: number } | null {
+  const prevFootprint = getRotatedFootprint(item, placed.rotation);
+  const nextFootprint = getRotatedFootprint(item, nextRotation);
+  const oldCenterX = placed.x + prevFootprint.gridW / 2;
+  const oldCenterY = placed.y + prevFootprint.gridH / 2;
+  const candidates: Array<{ x: number; y: number; dist: number }> = [];
+  for (let dy = -2; dy <= 2; dy += 1) {
+    for (let dx = -2; dx <= 2; dx += 1) {
+      const nx = placed.x + dx;
+      const ny = placed.y + dy;
+      if (
+        !hasGridCollision(
+          { instanceId: placed.instanceId, item, x: nx, y: ny, rotation: nextRotation },
+          placedList,
+          catalogMap,
+        )
+      ) {
+        const cx = nx + nextFootprint.gridW / 2;
+        const cy = ny + nextFootprint.gridH / 2;
+        candidates.push({
+          x: nx,
+          y: ny,
+          dist: (cx - oldCenterX) ** 2 + (cy - oldCenterY) ** 2 + (dx === 0 && dy === 0 ? -0.01 : 0),
+        });
+      }
+    }
+  }
+  candidates.sort((a, b) => a.dist - b.dist);
+  return candidates[0] ? { x: candidates[0].x, y: candidates[0].y } : null;
+}
+
 /** 自动为新摆放家具寻找第一个无碰撞空位（找不到返回 null） */
 export function findFirstFreeSlot(
   item: FurnitureItem,
   placedList: PlacedFurniture[],
   catalogMap: ReadonlyMap<string, FurnitureItem>,
+  rotation: FurnitureRotation = 0,
 ): { x: number; y: number } | null {
   const maxRows = getLayerMaxRows(item.layer);
-  const effH = item.layer === 'wall_back' ? 1 : item.gridH;
+  const { gridW: effW, gridH: effH } = getRotatedFootprint(item, rotation);
   for (let y = 0; y <= maxRows - effH; y += 1) {
-    for (let x = 0; x <= ROOM_GRID_COLS - item.gridW; x += 1) {
-      if (!hasGridCollision({ item, x, y }, placedList, catalogMap)) {
+    for (let x = 0; x <= ROOM_GRID_COLS - effW; x += 1) {
+      if (!hasGridCollision({ item, x, y, rotation }, placedList, catalogMap)) {
         return { x, y };
       }
     }
@@ -118,8 +178,9 @@ export function findFirstFreeSlot(
 export function getFurnitureZIndex(placed: PlacedFurniture, item: FurnitureItem): number {
   if (placed.layer === 'wall_back') return 10;
   if (placed.layer === 'rug') return 20 + placed.y;
+  const { gridH } = getRotatedFootprint(item, placed.rotation);
   // floor 层按占据的底边行号排序，靠前的家具自然遮挡靠后的家具
-  return 40 + (placed.y + item.gridH) * 10 + placed.x;
+  return 40 + (placed.y + gridH) * 10 + placed.x;
 }
 
 export interface RoomSetProgress {

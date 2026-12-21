@@ -4,6 +4,7 @@ import { useGameStore } from '../store/useGameStore';
 import { say, useToyActions } from '../components/common/toyActions';
 import { playClick } from '../utils/sound';
 import { CATALOG_MAP } from './buildInteriorRoom';
+import { QUALITY_CHANGE_EVENT } from './detail';
 import { StoryIcon } from '../components/common/StoryIcon';
 import { createWorld, type Excursion, type StageOptions } from './world';
 
@@ -33,6 +34,16 @@ export function Manor3DCanvas(options: StageOptions) {
   useEffect(() => {
     if (!options.editing || !placed) select(null);
   }, [options.editing, placed]);
+  useEffect(() => {
+    const onQualityChange = () => {
+      setError(false);
+      report('');
+      progress(0);
+      retry((n) => n + 1);
+    };
+    window.addEventListener(QUALITY_CHANGE_EVENT, onQualityChange);
+    return () => window.removeEventListener(QUALITY_CHANGE_EVENT, onQualityChange);
+  }, []);
   useEffect(() => {
     // 延迟到首帧，避免 StrictMode 开发环境模拟卸载时重复请求 GLB。
     const id = requestAnimationFrame(() => {
@@ -101,7 +112,7 @@ export function Manor3DCanvas(options: StageOptions) {
         </div>
       )}
       {performanceLabel && !drawer && !options.blocked && (
-        <span className="pointer-events-none absolute left-4 top-24 z-10 rounded-xl bg-black/75 px-3 py-2 font-bold text-white">
+        <span className="pointer-events-none absolute left-4 top-24 z-10 rounded-full bg-[#3E2C1C]/75 px-3 py-1 text-xs font-extrabold text-[#FFF8E7] shadow-sm">
           {performanceLabel}
         </span>
       )}
@@ -129,14 +140,15 @@ export function Manor3DCanvas(options: StageOptions) {
           <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-[#fffdf7] p-2 shadow-lg">
             {placed ? (
               <>
-                {CATALOG_MAP.get(placed.itemId)?.canFlip && (
-                  <button
-                    className={button + ' bg-sky-100'}
-                    onClick={() => perform(useGameStore.getState().flipPlacedFurniture(placed.instanceId))}
-                  >
-                    🔄 翻转
-                  </button>
-                )}
+                {CATALOG_MAP.get(placed.itemId)?.canFlip &&
+                  CATALOG_MAP.get(placed.itemId)?.layer !== 'wall_back' && (
+                    <button
+                      className={button + ' bg-sky-100'}
+                      onClick={() => perform(useGameStore.getState().rotatePlacedFurniture(placed.instanceId))}
+                    >
+                      ↻ 顺时针旋转
+                    </button>
+                  )}
                 <button
                   className={button + ' bg-amber-100'}
                   onClick={() => perform(useGameStore.getState().removePlacedFurniture(placed.instanceId))}
@@ -145,7 +157,7 @@ export function Manor3DCanvas(options: StageOptions) {
                 </button>
               </>
             ) : (
-              <span className="px-4 font-bold">👆 拖动家具，放到绿色格子里</span>
+              <span className="px-4 font-bold">👆 拖动家具，选中可顺时针旋转方向</span>
             )}
             <button
               className={button + ' bg-lime-200'}

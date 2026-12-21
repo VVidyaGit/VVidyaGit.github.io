@@ -189,7 +189,7 @@ export function KitchenMiniGameModal({
           {[
             { id: 'stove' as const, label: '🍳 小灶台做饭' },
             { id: 'fridge' as const, label: `🧊 小冰箱（${totalDishes}份）` },
-            { id: 'table' as const, label: '🍽️ 餐桌开吃' },
+            { id: 'table' as const, label: `🍽️ 餐桌开吃（${totalDishes}份）` },
           ].map((tabItem) => {
             const active = mode === tabItem.id;
             return (
@@ -282,16 +282,24 @@ export function KitchenMiniGameModal({
                 🎉 {justCooked.name}出锅啦！
               </h3>
               <p className="mt-1 text-sm font-bold text-[#9C6565]">
-                已经放进甜心小冰箱啦，现在想怎么享用呢？
+                已经同步摆上草莓餐桌，并存进小冰箱和萌宠背包啦！
               </p>
               <div className="mt-5 grid w-full max-w-[560px] gap-3 sm:grid-cols-3">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void handleServe(justCooked, 'table')}
+                  onClick={() => {
+                    playClick();
+                    const dishName = justCooked.name;
+                    setJustCooked(null);
+                    setMode('table');
+                    const msg = `${dishName}已经香喷喷摆上草莓餐桌啦，点一下就能和小伙伴一起开吃！`;
+                    setNotice(msg);
+                    speak(msg, speechOptions);
+                  }}
                   className="flex min-h-[72px] items-center justify-center rounded-full bg-emerald-500 px-4 text-lg font-black text-white shadow-[0_5px_0_0_#2F855A] active:translate-y-[2px]"
                 >
-                  🍽️ 端上餐桌吃
+                  🍽️ 去餐桌开吃
                 </button>
                 <button
                   type="button"
@@ -299,18 +307,18 @@ export function KitchenMiniGameModal({
                   onClick={() => void handleServe(justCooked, 'pet')}
                   className="flex min-h-[72px] items-center justify-center rounded-full bg-amber-400 px-4 text-lg font-black text-[#5B391B] shadow-[0_5px_0_0_#C9852B] active:translate-y-[2px]"
                 >
-                  🐾 喂给{activePet?.nickname ?? '小宠物'}
+                  🐾 立刻喂{activePet?.nickname ?? '小宠物'}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     playClick();
                     setJustCooked(null);
-                    setNotice('已经放进小冰箱保鲜啦，再来做一道吧！');
+                    setNotice('已经摆上餐桌并放进冰箱啦，关掉窗口就能在3D餐桌上看到它哦！');
                   }}
                   className="flex min-h-[72px] items-center justify-center rounded-full border-2 border-sky-200 bg-sky-50 px-4 text-lg font-extrabold text-sky-800 active:translate-y-[2px]"
                 >
-                  🧊 存在冰箱里
+                  🍳 继续做美食
                 </button>
               </div>
             </div>

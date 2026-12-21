@@ -10,7 +10,6 @@ import { db } from './db/database';
 import { useGameStore } from './store/useGameStore';
 import { MainStage } from './components/stage/MainStage';
 import { stopSpeaking, unlockSpeechOnIOS } from './utils/speech';
-import { unlockAudioOnIOS } from './utils/sound';
 
 export default function App() {
   const hydrate = useGameStore((s) => s.hydrate);
@@ -43,12 +42,10 @@ export default function App() {
   }, [hydrate]);
 
   useEffect(() => {
-    const handleFirstInteraction = () => {
-      unlockSpeechOnIOS();
-      unlockAudioOnIOS();
-    };
-    window.addEventListener('pointerdown', handleFirstInteraction, { once: true });
-    return () => window.removeEventListener('pointerdown', handleFirstInteraction);
+    // Touch Safari may grant audio permission only on release.
+    const events = ['pointerdown', 'touchend', 'click', 'keydown'];
+    events.forEach(event => window.addEventListener(event, unlockSpeechOnIOS, { once: true, passive: true }));
+    return () => events.forEach(event => window.removeEventListener(event, unlockSpeechOnIOS));
   }, []);
 
   useEffect(() => {

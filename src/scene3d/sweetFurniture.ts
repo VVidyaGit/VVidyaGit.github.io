@@ -139,6 +139,8 @@ export class SweetFurniture extends T.Group {
   ring!: T.Mesh;
   // 室内寻路用的占地，允许走到凳子、台面前的空处。
   footprint?: T.Box3;
+  syncDishes?: (cookedDishes?: Record<string, number>) => void;
+  syncArtwork?: (dataUrl?: string | null) => void;
   animate?: (time: number, dusk: number, t: number, k: number) => void;
   update(time: number, dusk: number) {
     this.animate?.(time, dusk, Math.max(0, this.age), this.weight);
@@ -260,24 +262,25 @@ function vanity(f: SweetFurniture) {
 }
 function rug(f: SweetFurniture) {
   const g = f.body;
-  cup(g, rose, 0, 0.016, 0, 2.18, 0.032).scale.z = 0.665;
-  cup(g, blush, 0, 0.034, 0, 1.951, 0.012).scale.z = 0.665;
-  for (let j = 0; j < 30; j++) {
-    const a = (j * PI) / 15;
-    bead(g, milk, 2.085 * cos(a), 0.021, 1.341 * sin(a), 0.329, 0.02, 0.267);
-    bead(g, peach, 2.18 * cos(a), 0.041, 1.433 * sin(a), 0.082, 0.009, 0.056);
-    const stitch = bead(g, icing, 1.751 * cos(a), 0.043, 1.157 * sin(a), 0.098, 0.009, 0.027);
-    stitch.rotation.y = Math.atan2(0.66 * cos(a), sin(a));
+  // 2×2 正圆形云朵草莓圆毯，四边对称不偏椭圆。
+  cup(g, rose, 0, 0.016, 0, 1.48, 0.032);
+  cup(g, blush, 0, 0.034, 0, 1.32, 0.012);
+  for (let j = 0; j < 24; j++) {
+    const a = (j * PI) / 12;
+    bead(g, milk, 1.42 * cos(a), 0.021, 1.42 * sin(a), 0.26, 0.02, 0.26);
+    bead(g, peach, 1.48 * cos(a), 0.041, 1.48 * sin(a), 0.068, 0.009, 0.068);
+    const stitch = bead(g, icing, 1.19 * cos(a), 0.043, 1.19 * sin(a), 0.09, 0.009, 0.027);
+    stitch.rotation.y = Math.atan2(cos(a), sin(a));
   }
-  const motif = fruit(g, 0, 0.05, 0, 0.73);
+  const motif = fruit(g, 0, 0.05, 0, 0.62);
   motif.rotation.x = -PI / 2;
   motif.scale.z = 0.019;
   for (const i of sides)
     for (const j of sides) {
-      const flower = group(g, i * 1.102, 0.05, j * 0.384);
+      const flower = group(g, i * 0.68, 0.05, j * 0.68);
       for (let k = 0; k < 5; k++)
-        bead(flower, icing, 0.132 * sin(k * 1.257), 0, 0.132 * cos(k * 1.257), 0.091, 0.014, 0.091);
-      bead(flower, butter, 0, 0.006, 0, 0.088, 0.018, 0.088);
+        bead(flower, icing, 0.12 * sin(k * 1.257), 0, 0.12 * cos(k * 1.257), 0.082, 0.014, 0.082);
+      bead(flower, butter, 0, 0.006, 0, 0.078, 0.018, 0.078);
     }
 }
 function wreath(f: SweetFurniture) {
@@ -433,7 +436,6 @@ function table(f: SweetFurniture) {
   }
   hoop(g, rose, 0, 1.007, 0, 0.954, 0.02, true);
   cup(g, blush, 0, 1.027, 0, 0.41, 0.05);
-  cake(g, 0, 1.051, 0, 1.69);
   for (const i of sides) {
     const x = i * 0.642,
       z = -i * 0.221;
@@ -442,9 +444,63 @@ function table(f: SweetFurniture) {
     hoop(g, gold, x, 1.26, z, 0.157, 0.014, true);
     cup(g, toast, x, 1.256, z, 0.145, 0.012);
     hoop(g, gold, x + i * 0.17, 1.16, z, 0.07, 0.023);
-    macaron(g, 0.084 * i, 1.011, 0.698 * i, i === 1 ? lilac : butter);
     stool(g, i * 1.173, 0.897, 0.499, 0.364);
   }
+
+  // 与小灶台实时联动的 6 道 3D 美食槽位：做好即摆上餐桌，吃完自动清空。
+  const dishSlots = new Map<string, T.Group>();
+  const makeSlot = (id: string, x: number, y: number, z: number, build: (slot: T.Group) => void) => {
+    const slot = group(f, x, y, z);
+    build(slot);
+    batchSolids(slot);
+    slot.visible = false;
+    dishSlots.set(id, slot);
+  };
+  makeSlot('dish_strawberry_cake', 0, 1.051, 0, (s) => {
+    cake(s, 0, 0, 0, 1.69);
+  });
+  makeSlot('dish_butter_cookie', 0, 1.03, 0.48, (s) => {
+    cup(s, icing, 0, 0.018, 0, 0.24, 0.036, 0.2);
+    for (const [cx, cz] of [
+      [-0.08, 0.02],
+      [0.08, 0.03],
+      [0, -0.07],
+    ]) {
+      cup(s, butter, cx, 0.052, cz, 0.07, 0.034);
+      bead(s, wood, cx - 0.045, 0.07, cz - 0.03, 0.025);
+      bead(s, wood, cx + 0.045, 0.07, cz - 0.03, 0.025);
+    }
+  });
+  makeSlot('dish_carrot_soup', -0.44, 1.03, 0.42, (s) => {
+    cup(s, milk, 0, 0.07, 0, 0.21, 0.14, 0.14);
+    cup(s, peach, 0, 0.132, 0, 0.185, 0.02);
+    bead(s, icing, 0, 0.146, 0, 0.075, 0.012, 0.075);
+    box(s, gold, 0.14, 0.16, 0, 0.028, 0.18, 0.028, 0.01).rotation.z = -0.5;
+  });
+  makeSlot('dish_sunflower_tea', 0.46, 1.03, 0.4, (s) => {
+    bead(s, butter, 0, 0.14, 0, 0.17, 0.14, 0.17);
+    bead(s, icing, 0, 0.27, 0, 0.09, 0.04, 0.09);
+    bead(s, gold, 0, 0.32, 0, 0.035);
+    hoop(s, gold, -0.17, 0.15, 0, 0.075, 0.02);
+    cup(s, butter, 0.17, 0.17, 0, 0.025, 0.15, 0.042).rotation.z = -0.65;
+  });
+  makeSlot('dish_pumpkin_pie', -0.42, 1.03, -0.44, (s) => {
+    cup(s, wood, 0, 0.045, 0, 0.23, 0.09, 0.19);
+    cup(s, gold, 0, 0.092, 0, 0.195, 0.026);
+    bead(s, icing, 0, 0.125, 0, 0.065, 0.04, 0.065);
+  });
+  makeSlot('dish_blueberry_pudding', 0.42, 1.03, -0.44, (s) => {
+    cup(s, icing, 0, 0.016, 0, 0.21, 0.032, 0.18);
+    cup(s, milk, 0, 0.095, 0, 0.11, 0.13, 0.15);
+    bead(s, lilac, 0, 0.16, 0, 0.115, 0.035, 0.115);
+    bead(s, sky, 0, 0.205, 0, 0.048);
+  });
+
+  f.syncDishes = (cookedDishes) => {
+    dishSlots.forEach((slot, id) => {
+      slot.visible = (cookedDishes?.[id] ?? 0) > 0;
+    });
+  };
 }
 function tea(f: SweetFurniture) {
   const g = f.body;
@@ -700,16 +756,46 @@ function easel(f: SweetFurniture) {
   for (const i of sides) box(g, wood, i * 0.4, 0.947, 0.081, 0.103, 1.953, 0.11).rotation.z = i * 0.169;
   box(g, wood, 0, 0.919, -0.334, 0.123, 1.942, 0.113).rotation.x = 0.349;
   box(g, wood, 0, 1.257, 0.167, 1.381, 1.128, 0.127, 0.062);
+  const canvasMat = new T.MeshStandardMaterial({ color: icing, emissive: 0x151514 });
   const canvas = addMesh(
     g,
     new T.PlaneGeometry(1.239, 0.994),
-    new T.MeshStandardMaterial({ color: icing, emissive: 0x151514 }),
+    canvasMat,
     0,
     1.257,
     0.246,
   );
   canvas.name = 'EaselCanvas';
   canvas.userData.easelCanvasMesh = true;
+  let appliedUrl: string | null | undefined;
+  let loadSeq = 0;
+  f.syncArtwork = (dataUrl) => {
+    const nextUrl = dataUrl ?? null;
+    if (nextUrl === appliedUrl) return;
+    appliedUrl = nextUrl;
+    const seq = ++loadSeq;
+    if (!nextUrl) {
+      canvasMat.map?.dispose();
+      canvasMat.map = null;
+      canvasMat.color.setHex(icing);
+      canvasMat.emissive.setHex(0x151514);
+      canvasMat.needsUpdate = true;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      if (seq !== loadSeq) return;
+      const tex = new T.Texture(img);
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.needsUpdate = true;
+      canvasMat.map?.dispose();
+      canvasMat.map = tex;
+      canvasMat.color.setHex(0xffffff);
+      canvasMat.emissive.setHex(0x181818);
+      canvasMat.needsUpdate = true;
+    };
+    img.src = nextUrl;
+  };
   box(g, peach, 0, 0.711, 0.287, 1.427, 0.111, 0.39);
   box(g, gold, 0, 1.798, 0.25, 0.305, 0.14, 0.068);
   for (let i = 0; i < 5; i++) box(g, sweets[i], -0.489 + 0.177 * i, 0.799, 0.36, 0.086, 0.079, 0.168);

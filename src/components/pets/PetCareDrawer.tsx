@@ -2,6 +2,7 @@ import { StoryIcon } from '../common/StoryIcon';
 import { useState } from 'react';
 import { PET_CARE_SHOP, PET_SKINS, PET_SPECIES } from '../../data/catalogPets';
 import { CROP_CATALOG } from '../../data/catalogCrops';
+import { KITCHEN_RECIPES } from '../../data/catalogRecipes';
 import { useGameStore } from '../../store/useGameStore';
 import { DrawerShell } from '../common/DrawerShell';
 import { HoldConfirmButton } from '../common/HoldConfirmButton';
@@ -42,6 +43,7 @@ export function PetCareDrawer() {
   const skin = PET_SKINS.find((s) => s.id === trial);
   const { message, tell, perform, reaction } = useToyActions();
   const crops = CROP_CATALOG.filter((c) => inv.harvestedCrops[c.id] > 0);
+  const cookedDishes = KITCHEN_RECIPES.filter((r) => (inv.cookedDishes?.[r.id] ?? 0) > 0);
   const hint = () => tell('按住不松手，就可以确认啦！');
   const shop = (
     <>
@@ -175,7 +177,22 @@ export function PetCareDrawer() {
           {tab === 2 ? (
             <>
               {shop}
-              <h3>🎒 我的背包</h3>🍪 小饼干 × {inv.petSnacks}　🫧 沐浴露 × {inv.soapBubbles}
+              <h3>🎒 我的背包</h3>
+              <p>
+                🍪 小饼干 × {inv.petSnacks}　🫧 沐浴露 × {inv.soapBubbles}
+              </p>
+              {cookedDishes.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {cookedDishes.map((dish) => (
+                    <span
+                      key={dish.id}
+                      className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-sm font-extrabold text-rose-700"
+                    >
+                      {dish.icon} {dish.name} × {inv.cookedDishes?.[dish.id] ?? 0}
+                    </span>
+                  ))}
+                </div>
+              )}
             </>
           ) : !pet ? (
             <div className="toy-card">💗 长按领养，就能照顾{def.name}啦！</div>
@@ -189,6 +206,24 @@ export function PetCareDrawer() {
                   <b>🫧</b>洗泡泡澡 × {inv.soapBubbles}
                 </button>
               </div>
+              {cookedDishes.length > 0 && (
+                <>
+                  <h3>🍳 小厨房美食</h3>
+                  <div className="toy-grid">
+                    {cookedDishes.map((dish) => (
+                      <button
+                        key={dish.id}
+                        className="toy-card"
+                        onClick={() => perform(store.serveDish(dish.id, 'pet', id), 'eat')}
+                      >
+                        <b>{dish.icon}</b>
+                        {dish.name} × {inv.cookedDishes?.[dish.id] ?? 0}
+                        {dish.cropId && def.favoriteCropId === dish.cropId && <small>💖 最爱加倍</small>}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <h3>🧺 农场果蔬</h3>
               {crops.length ? (
                 <div className="toy-grid">
